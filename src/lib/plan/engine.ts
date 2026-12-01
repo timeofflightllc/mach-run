@@ -1455,28 +1455,33 @@ export function simulate(
       };
     });
 
-  const fundingGaps: FundingGap[] = years
-    .filter((y) => y.plannedContributions > Math.max(0, y.surplus) + 1)
-    .map((y) => ({
-      year: y.year,
-      planned: y.plannedContributions,
-      leftover: Math.max(0, y.surplus),
-      funded: Math.min(y.plannedContributions, Math.max(0, y.surplus)),
-    }));
-
+  const fundingGaps: FundingGap[] = [];
   const yearCaps: YearCap[] = [];
   for (const y of years) {
     const leftover = Math.max(0, y.surplus);
-    const funded = Math.min(y.plannedContributions, leftover);
+    const sweep = (byYear.get(y.year) ?? []).reduce(
+      (sum, month) => sum + (month.detail?.sweep?.amount ?? 0),
+      0,
+    );
+    const asked = Math.max(0, y.plannedContributions - y.employerMatch);
+    const fromTakeHome = Math.max(0, y.contributions - y.employerMatch - sweep);
+    const deposited = Math.min(asked, fromTakeHome);
+    const cashShort = Math.max(0, asked - deposited);
     const base = {
       year: y.year,
       planned: y.plannedContributions,
       leftover,
-      funded,
+      funded: deposited,
       irsCut: y.irsCut,
       employerMatch: y.employerMatch,
     };
-    if (y.plannedContributions > leftover + 1) {
+    if (cashShort > 1) {
+      fundingGaps.push({
+        year: y.year,
+        planned: y.plannedContributions,
+        leftover,
+        funded: deposited,
+      });
       yearCaps.push({ ...base, kind: "cash" });
     }
     if (y.irsCut > 1) {

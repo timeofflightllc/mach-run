@@ -26,9 +26,14 @@ function capReasons(caps: YearCap[]): string[] {
   for (const cap of caps) {
     if (cap.kind === "cash") {
       const asked = Math.max(0, cap.planned - cap.employerMatch);
-      const short = Math.max(0, asked - cap.leftover);
+      const deposited = Math.max(0, Math.min(asked, cap.funded));
+      const short = Math.max(0, asked - deposited);
+      const employer =
+        cap.employerMatch > 0.5
+          ? " Employer money is separate and is not part of this."
+          : "";
       lines.push(
-        `Cash: you asked to invest ${usd(asked)}. After tax and spending, ${usd(cap.leftover)} was left. MACH RUN invested only that leftover. Short ${usd(short)}. It will not take money from your accounts to finish the contribution.`,
+        `Cash: you asked to invest ${usd(asked)} from take-home. MACH RUN invested ${usd(deposited)}. Short ${usd(short)}.${employer} It will not take money from your accounts to finish the contribution.`,
       );
     } else if (cap.kind === "irs") {
       lines.push(

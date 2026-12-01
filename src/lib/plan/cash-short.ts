@@ -7,14 +7,15 @@ export interface CashShortYear {
   missed: number;
 }
 
-/** Years where the contribution request is bigger than income − tax − spending. */
+/** Years where take-home did not cover the employee contribution that was asked. */
 export function cashShortYears(sim: SimResult): CashShortYear[] {
   const rows: CashShortYear[] = [];
   for (const cap of sim.yearCaps ?? []) {
     if (cap.kind !== "cash") continue;
     const asked = Math.max(0, cap.planned - cap.employerMatch);
+    const deposited = Math.max(0, Math.min(asked, cap.funded));
+    const missed = Math.max(0, asked - deposited);
     const left = Math.max(0, cap.leftover);
-    const missed = Math.max(0, asked - left);
     if (missed <= 1) continue;
     rows.push({ year: cap.year, asked, left, missed });
   }

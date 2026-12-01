@@ -612,6 +612,250 @@ test("year caps: cash when planned exceeds leftover", () => {
   const cash = result.yearCaps.find((c) => c.year === 2026 && c.kind === "cash");
   assert.ok(cash);
   assert.ok(cash.planned > cash.leftover + 1);
+  const asked = cash.planned - cash.employerMatch;
+  assert.ok(asked - cash.funded > 1);
+});
+
+test("employer money that fits in take-home is not a cash cap", () => {
+  const plan = createDefaultPlan();
+  plan.assumptions.asOfDate = "2026-01-01";
+  plan.assumptions.ordinaryTaxRatePct = 0;
+  plan.assumptions.inflationPct = 0;
+  plan.assumptions.defaultReturnPct = 0;
+  plan.primary.birthDate = "1980-06-15";
+  plan.incomes = [
+    {
+      id: "job",
+      name: "Airline",
+      kind: "salary",
+      monthlyAmount: 10_000,
+      startDate: "2026-01-01",
+      endDate: null,
+      colaPct: 0,
+      taxTreatment: "ordinary",
+      person: "primary",
+    },
+  ];
+  plan.spending = [
+    {
+      id: "sp",
+      label: "Spend",
+      monthlyAmount: 8_500,
+      startDate: "2026-01-01",
+      endDate: null,
+    },
+  ];
+  plan.portfolios = [
+    {
+      id: "k",
+      name: "401k",
+      kind: "401k",
+      owner: "Primary",
+      currentValue: 0,
+      returnPct: 0,
+      taxBucket: "pre_tax",
+      spendable: true,
+      includeInNetWorth: true,
+    },
+  ];
+  plan.contributions = [
+    {
+      id: "c1",
+      label: "Retirement",
+      portfolioId: "k",
+      monthlyAmount: 1_000,
+      startDate: "2026-01-01",
+      endDate: null,
+      employerMatch: true,
+      employerMatchPct: 100,
+      employerDirect: true,
+      employerDirectPct: 18,
+      employerDirectIncomeId: "job",
+    },
+  ];
+  const result = simulate(plan);
+  const y2026 = result.years.find((y) => y.year === 2026);
+  assert.ok(y2026);
+  assert.ok(y2026.plannedContributions > Math.max(0, y2026.surplus) + 1);
+  assert.ok(Math.abs(y2026.contributions - y2026.employerMatch - 12_000) < 2);
+  assert.equal(
+    result.yearCaps.some((c) => c.year === 2026 && c.kind === "cash"),
+    false,
+  );
+  assert.equal(
+    result.fundingGaps.some((gap) => gap.year === 2026),
+    false,
+  );
+});
+
+test("a retirement year reports only the months that were not deposited", () => {
+  const plan = createDefaultPlan();
+  plan.assumptions.asOfDate = "2026-01-01";
+  plan.assumptions.ordinaryTaxRatePct = 0;
+  plan.assumptions.inflationPct = 0;
+  plan.assumptions.defaultReturnPct = 0;
+  plan.assumptions.retirementGoalDate = null;
+  plan.primary.birthDate = "1960-01-01";
+  plan.incomes = [
+    {
+      id: "job",
+      name: "Job",
+      kind: "salary",
+      monthlyAmount: 2_000,
+      startDate: "2026-01-01",
+      endDate: "2026-06-01",
+      colaPct: 0,
+      taxTreatment: "ordinary",
+      person: "primary",
+    },
+  ];
+  plan.spending = [
+    {
+      id: "sp",
+      label: "Spend",
+      monthlyAmount: 2_000,
+      startDate: "2026-07-01",
+      endDate: null,
+    },
+  ];
+  plan.portfolios = [
+    {
+      id: "t",
+      name: "Taxable",
+      kind: "taxable",
+      owner: "primary",
+      currentValue: 50_000,
+      returnPct: 0,
+      taxBucket: "taxable",
+      spendable: true,
+      includeInNetWorth: true,
+    },
+  ];
+  plan.contributions = [
+    {
+      id: "c",
+      label: "IRA",
+      portfolioId: "t",
+      monthlyAmount: 1_000,
+      startDate: "2026-01-01",
+      endDate: null,
+    },
+  ];
+  const result = simulate(plan);
+  const y2026 = result.years.find((y) => y.year === 2026);
+  const cash = result.yearCaps.find((c) => c.year === 2026 && c.kind === "cash");
+  assert.ok(y2026 && cash);
+  assert.ok(Math.abs(y2026.surplus) < 2);
+  assert.ok(Math.abs(cash.planned - 12_000) < 2);
+  assert.ok(Math.abs(cash.funded - 6_000) < 2);
+  assert.ok(Math.abs(y2026.contributions - 6_000) < 2);
+});
+
+test("sweep does not hide a later month that was not deposited", () => {
+  const plan = createDefaultPlan();
+  plan.assumptions.asOfDate = "2026-01-01";
+  plan.assumptions.ordinaryTaxRatePct = 0;
+  plan.assumptions.inflationPct = 0;
+  plan.assumptions.defaultReturnPct = 0;
+  plan.assumptions.retirementGoalDate = null;
+  plan.assumptions.sweepPortfolioId = "t";
+  plan.primary.birthDate = "1980-01-01";
+  plan.incomes = [
+    {
+      id: "job",
+      name: "Job",
+      kind: "salary",
+      monthlyAmount: 3_000,
+      startDate: "2026-01-01",
+      endDate: "2026-06-01",
+      colaPct: 0,
+      taxTreatment: "ordinary",
+      person: "primary",
+    },
+  ];
+  plan.spending = [];
+  plan.portfolios = [
+    {
+      id: "t",
+      name: "Taxable",
+      kind: "taxable",
+      owner: "primary",
+      currentValue: 0,
+      returnPct: 0,
+      taxBucket: "taxable",
+      spendable: true,
+      includeInNetWorth: true,
+    },
+  ];
+  plan.contributions = [
+    {
+      id: "c",
+      label: "IRA",
+      portfolioId: "t",
+      monthlyAmount: 1_000,
+      startDate: "2026-01-01",
+      endDate: null,
+    },
+  ];
+  const result = simulate(plan);
+  const cash = result.yearCaps.find((c) => c.year === 2026 && c.kind === "cash");
+  assert.ok(cash);
+  assert.ok(Math.abs(cash.planned - 12_000) < 2);
+  assert.ok(Math.abs(cash.funded - 6_000) < 2);
+});
+
+test("a year that funded the ask and swept the rest is not capped", () => {
+  const plan = createDefaultPlan();
+  plan.assumptions.asOfDate = "2026-01-01";
+  plan.assumptions.ordinaryTaxRatePct = 0;
+  plan.assumptions.inflationPct = 0;
+  plan.assumptions.defaultReturnPct = 0;
+  plan.assumptions.retirementGoalDate = "2026-12-01";
+  plan.assumptions.sweepPortfolioId = "t";
+  plan.primary.birthDate = "1980-01-01";
+  plan.incomes = [
+    {
+      id: "job",
+      name: "Job",
+      kind: "salary",
+      monthlyAmount: 3_000,
+      startDate: "2026-01-01",
+      endDate: null,
+      colaPct: 0,
+      taxTreatment: "ordinary",
+      person: "primary",
+    },
+  ];
+  plan.spending = [];
+  plan.portfolios = [
+    {
+      id: "t",
+      name: "Taxable",
+      kind: "taxable",
+      owner: "primary",
+      currentValue: 0,
+      returnPct: 0,
+      taxBucket: "taxable",
+      spendable: true,
+      includeInNetWorth: true,
+    },
+  ];
+  plan.contributions = [
+    {
+      id: "c",
+      label: "IRA",
+      portfolioId: "t",
+      monthlyAmount: 1_000,
+      startDate: "2026-01-01",
+      endDate: null,
+    },
+  ];
+  const result = simulate(plan);
+  assert.equal(
+    result.yearCaps.some((c) => c.kind === "cash"),
+    false,
+  );
+  assert.equal(result.fundingGaps.length, 0);
 });
 
 test("house mortgage plus car loan: net worth is assets minus both remaining principals", () => {
