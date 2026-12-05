@@ -151,13 +151,13 @@ export function RunFacts({
   );
 }
 
-const countCard = "w-full min-w-0 sm:h-[14.5rem] sm:flex-1 sm:overflow-hidden";
+const countCard = "w-full min-w-0 lg:h-[14.5rem] lg:flex-1 lg:overflow-hidden";
 
 function CountPlaceholder({ label, note, className }: { label: string; note: string; className?: string }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col rounded-2xl bg-[#fbfaf7] px-4 py-3.5 shadow-[0_0_0_1px_#e6e1d6] sm:h-[14.5rem] sm:overflow-hidden",
+        "relative flex flex-col rounded-2xl bg-[#fbfaf7] px-4 py-3.5 shadow-[0_0_0_1px_#e6e1d6] lg:h-[14.5rem] lg:overflow-hidden",
         className,
       )}
     >
@@ -846,8 +846,8 @@ export function SurvivalChartNote({
   longevityAge: number;
 }) {
   return (
-    <div className="pointer-events-auto flex w-full min-w-0 flex-col items-stretch gap-2 sm:flex-row">
-      <div className="flex w-full shrink-0 flex-col items-center rounded-2xl bg-white/95 px-3 py-3 shadow-[0_10px_28px_rgba(26,35,48,0.14),0_0_0_1px_#d5d0c6] sm:w-auto">
+    <div className="pointer-events-auto flex w-full min-w-0 flex-col items-stretch gap-2 lg:flex-row">
+      <div className="flex w-full shrink-0 flex-col items-center rounded-2xl bg-white/95 px-3 py-3 shadow-[0_10px_28px_rgba(26,35,48,0.14),0_0_0_1px_#d5d0c6] lg:w-auto">
         <div className="self-start">
           <SurvivalTitle />
         </div>
@@ -1003,7 +1003,7 @@ export function PlanSurvival({
           paths={view.score ? view.score.paths : null}
         />
         {plan ? (
-          <div className="flex w-full min-w-0 flex-1 flex-col items-stretch gap-2 sm:flex-row">
+          <div className="flex w-full min-w-0 flex-1 flex-col items-stretch gap-2 lg:flex-row">
             {view.score ? (
               <>
                 <FuturesCard

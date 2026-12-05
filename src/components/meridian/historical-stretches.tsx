@@ -15,7 +15,7 @@ function FillBlock({ on, watch, children }: { on: boolean; watch: string; childr
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
-    const desktop = window.matchMedia("(min-width: 640px)");
+    const desktop = window.matchMedia("(min-width: 1024px)");
     let frame = 0;
     function fit() {
       box.style.fontSize = "";
@@ -54,7 +54,7 @@ function FillBlock({ on, watch, children }: { on: boolean; watch: string; childr
     };
   }, [on, watch]);
   return (
-    <div ref={ref} className={cn("mt-1 leading-snug", on && "sm:min-h-0 sm:flex-1 sm:overflow-y-auto")}>
+    <div ref={ref} className={cn("mt-1 leading-snug", on && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
       {children}
     </div>
   );
@@ -229,7 +229,7 @@ export function FuturesCard({
         Mach Forward (Future Potential)
       </p>
       <FillBlock
-        on={Boolean(className?.includes("sm:h-"))}
+        on={Boolean(className?.includes("lg:h-"))}
         watch={`${score}|${longevityAge}|${runOutAge}|${failed}`}
       >
         <p className="font-display text-[1.45em] font-semibold tabular-nums leading-tight tracking-tight text-[#1a2330]">
@@ -295,7 +295,7 @@ export function HistoricalStretches({ plan, className }: { plan: Plan; className
         Mach Rewind (Past Estimations)
       </p>
       <FillBlock
-        on={Boolean(className?.includes("sm:h-"))}
+        on={Boolean(className?.includes("lg:h-"))}
         watch={`${count?.survived ?? ""}|${count?.total ?? ""}|${used}|${failedLine ?? ""}`}
       >
         {count && count.total > 0 ? (
