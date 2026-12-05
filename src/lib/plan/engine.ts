@@ -204,7 +204,11 @@ export function streamNominalAt(
   const win = streamWindow(plan, stream);
   if (!inRange(cursor, win.start, win.end)) return 0;
   const steps = usablePaySteps(stream);
-  if (steps.length === 0) {
+  let covering: (typeof steps)[number] | null = null;
+  for (const step of steps) {
+    if (inRange(cursor, step.startDate, step.endDate)) covering = step;
+  }
+  if (!covering) {
     const colaAnnual = streamColaAnnual(plan, stream, infA);
     const years = calendarColaYears(monthStart(plan.assumptions.asOfDate), cursor);
     const tracksInflation = stream.colaPct == null;
@@ -219,11 +223,6 @@ export function streamNominalAt(
     }
     return grow(streamBenefitToday(plan, stream, cursor));
   }
-  let covering: (typeof steps)[number] | null = null;
-  for (const step of steps) {
-    if (inRange(cursor, step.startDate, step.endDate)) covering = step;
-  }
-  if (!covering) return 0;
   const ownRate = typeof covering.colaPct === "number" && Number.isFinite(covering.colaPct);
   const colaAnnual = ownRate ? covering.colaPct! / 100 : streamColaAnnual(plan, stream, infA);
   const years = calendarColaYears(monthStart(plan.assumptions.asOfDate), cursor);

@@ -206,7 +206,7 @@ test("pay steps replace the paycheck month by month", () => {
   yearly.payCadence = "year";
   yearly.payAmount = 1;
   yearly.startDate = "2026-01-01";
-  cents(pay(plan, yearly, "2026-01-01"), 0);
+  cents(pay(plan, yearly, "2026-01-01"), 1);
   cents(pay(plan, yearly, "2026-03-01"), 12_000);
   cents(pay(plan, yearly, "2026-04-01"), 0);
   cents(pay(plan, yearly, "2026-07-01"), 18_000);
@@ -216,7 +216,7 @@ test("pay steps replace the paycheck month by month", () => {
     step({ id: "march", monthlyAmount: 4000, startDate: "2026-03-01", endDate: "2026-05-01", colaPct: 0 }),
   ]);
   gapped.monthlyAmount = 8000;
-  cents(pay(plan, gapped, "2026-01-01"), 0);
+  cents(pay(plan, gapped, "2026-01-01"), 8000);
   cents(pay(plan, gapped, "2026-03-01"), 4000);
 
   const overlap = salary([
