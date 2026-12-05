@@ -17,6 +17,7 @@ import { usd } from "@/lib/plan/format";
 import { vaPayTodayDollars } from "@/lib/plan/va";
 import { streamWindow } from "@/lib/plan/engine";
 import { usablePaySteps } from "@/lib/plan/pay-steps";
+import { paycheckToFollow } from "@/lib/plan/prior-paycheck";
 import { VaKids } from "@/components/meridian/va-kids";
 import { AdvisoryNote, useOpenAdvisories } from "@/components/meridian/advisory-note";
 import type { Advisory } from "@/lib/plan/advisories";
@@ -412,9 +413,9 @@ function IncomeRow({
   const endAge = plan.assumptions.projectionEndAge;
   const birth = ssBirthFor(plan, s);
   const ssWindow = ssScheduleDates(birth, claimAge, endAge);
-  const previous = i > 0 ? plan.incomes[i - 1] : null;
-  const monthAfterPrevious = previous?.endDate ? monthAfter(previous.endDate) : "";
-  const previousLabel = previous?.name.trim() || (previous ? `Income ${i}` : "");
+  const follow = s.kind === "ss" ? null : paycheckToFollow(plan.incomes, s.id);
+  const monthAfterFollow = follow?.endDate ? monthAfter(follow.endDate) : "";
+  const followLabel = follow?.name.trim() || (follow ? "that paycheck" : "");
   const name = s.name.trim() || `Income ${i + 1}`;
   const hasRaises = (s.paySteps?.length ?? 0) > 0;
   const [choice, setChoice] = useState<"unset" | "no" | "yes">(() =>
@@ -425,18 +426,20 @@ function IncomeRow({
 
   useEffect(() => {
     if (s.kind === "ss" || !s.startDayAfterPrevious) return;
-    if (!monthAfterPrevious) {
-      updateIncome(s.id, { startDayAfterPrevious: false });
+    if (!follow || !monthAfterFollow) {
+      updateIncome(s.id, { startDayAfterPrevious: false, startAfterIncomeId: undefined });
       return;
     }
-    if (s.startDate === monthAfterPrevious) return;
-    updateIncome(s.id, { startDate: monthAfterPrevious });
+    if (s.startDate === monthAfterFollow && s.startAfterIncomeId === follow.id) return;
+    updateIncome(s.id, { startDate: monthAfterFollow, startAfterIncomeId: follow.id });
   }, [
     s.kind,
     s.startDayAfterPrevious,
     s.startDate,
+    s.startAfterIncomeId,
     s.id,
-    monthAfterPrevious,
+    follow,
+    monthAfterFollow,
     updateIncome,
   ]);
 
@@ -489,6 +492,7 @@ function IncomeRow({
         taxTreatment: "ss",
         ssClaimAge: s.ssClaimAge ?? 67,
         startDayAfterPrevious: false,
+        startAfterIncomeId: undefined,
         ...(window ?? {}),
       });
       return;
@@ -683,6 +687,7 @@ function IncomeRow({
                   updateIncome(s.id, {
                     startDate: v,
                     startDayAfterPrevious: false,
+                    startAfterIncomeId: undefined,
                     ...(s.kind === "ss" && s.ssEstimated ? { ssEstimated: false } : {}),
                   })
                 }
@@ -730,7 +735,7 @@ function IncomeRow({
             <p className="text-center text-sm leading-relaxed text-subtle">
               COLA starts at the Family default. Type over it for this income only.
             </p>
-            {monthAfterPrevious && s.kind !== "ss" ? (
+            {monthAfterFollow && follow ? (
               <label className="flex items-center justify-center gap-2 text-center text-sm text-[#1a2330]">
                 <input
                   type="checkbox"
@@ -740,11 +745,12 @@ function IncomeRow({
                     const on = e.target.checked;
                     updateIncome(s.id, {
                       startDayAfterPrevious: on,
-                      ...(on ? { startDate: monthAfterPrevious } : {}),
+                      startAfterIncomeId: on ? follow.id : undefined,
+                      ...(on ? { startDate: monthAfterFollow } : {}),
                     });
                   }}
                 />
-                Start the month after {previousLabel} ends
+                Start the month after {followLabel} ends
               </label>
             ) : null}
               </>

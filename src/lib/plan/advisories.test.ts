@@ -78,6 +78,13 @@ test("two salaries on the same months ask once on the later card", () => {
   }
 });
 
+test("two salaries on the same months are not a conflict when different people earn them", () => {
+  const plan = twoSalaries();
+  plan.incomes[1].person = "spouse";
+  const income = openAdvisories(plan).filter((row) => row.kind === "overlap" && row.step === "income");
+  assert.equal(income.length, 0);
+});
+
 test("a kept answer stays kept until an amount changes", () => {
   const plan = twoSalaries();
   const first = openAdvisories(plan).find((row) => row.cardId === "card-income-b");

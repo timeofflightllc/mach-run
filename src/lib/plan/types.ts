@@ -223,6 +223,8 @@ export interface IncomeStream {
   vaSpouseDependent?: boolean;
   /** Start date tracks the day after the previous income ends. */
   startDayAfterPrevious?: boolean;
+  /** The same-earner paycheck that start date is following. */
+  startAfterIncomeId?: string;
   /**
    * Later amounts on this same paycheck. Missing, empty, or unusable means
    * the single monthlyAmount still drives the run.

@@ -91,6 +91,7 @@ interface Windowed {
   start: string;
   end: string | null;
   amount: number;
+  person?: string;
 }
 
 function monthLabel(iso: string): string {
@@ -132,6 +133,7 @@ function overlaps(rows: Windowed[], step: "income" | "spending"): Advisory[] {
     for (let j = 0; j < i; j++) {
       const earlier = rows[j];
       if (earlier.amount <= 0) continue;
+      if (step === "income" && later.person && earlier.person && later.person !== earlier.person) continue;
       const start = overlapMonth(later, earlier);
       if (!start) continue;
       const endDate = monthBefore(later.start);
@@ -189,6 +191,7 @@ function incomeRows(plan: Plan): Windowed[] {
       start: win.start,
       end: win.end,
       amount: stream.monthlyAmount,
+      person: stream.person,
     });
   });
   return rows;
