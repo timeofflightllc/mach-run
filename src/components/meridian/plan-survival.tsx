@@ -93,11 +93,13 @@ export function RunFacts({
   plan,
   real,
   pair = false,
+  tight = false,
 }: {
   score: SurvivalScore | null;
   plan: Plan | null;
   real: boolean;
   pair?: boolean;
+  tight?: boolean;
 }) {
   if (!score) {
     return (
@@ -139,14 +141,16 @@ export function RunFacts({
   }
   cells.push({
     label: "At the end",
-    value: pair ? endStack : endLine,
+    value: pair && !tight ? endStack : endLine,
     note: last ? "Low, middle, high" : undefined,
   });
+  const grid = tight || pair;
   return (
     <div
       className={cn(
-        "mt-3 grid overflow-hidden rounded-md border border-[#d5d0c6]",
-        pair
+        "grid overflow-hidden rounded-md border border-[#d5d0c6]",
+        tight ? "mt-0 w-full" : "mt-3",
+        grid
           ? "grid-cols-2"
           : cn("grid-cols-1 divide-y divide-[#d5d0c6] sm:divide-x sm:divide-y-0", cells.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3"),
       )}
@@ -155,14 +159,19 @@ export function RunFacts({
         <div
           key={cell.label}
           className={cn(
-            "min-w-0 px-3 py-2",
-            pair && index % 2 === 0 && "border-r border-[#d5d0c6]",
-            pair && index >= 2 && "border-t border-[#d5d0c6]",
+            "min-w-0",
+            tight ? "px-1.5 py-1" : "px-3 py-2",
+            grid && index % 2 === 0 && "border-r border-[#d5d0c6]",
+            grid && index >= 2 && "border-t border-[#d5d0c6]",
           )}
         >
-          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">{cell.label}</p>
-          <p className={cn("mt-0.5 text-sm font-medium text-slate-900", pair && "whitespace-pre-line")}>{cell.value}</p>
-          {cell.note ? <p className="text-[10px] leading-snug text-slate-500">{cell.note}</p> : null}
+          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-[8px] tracking-[0.08em]" : "text-[10px] tracking-[0.14em]")}>
+            {cell.label}
+          </p>
+          <p className={cn("font-medium leading-tight text-slate-900", tight ? "mt-0.5 text-[11px]" : "mt-0.5 text-sm", pair && !tight && "whitespace-pre-line")}>
+            {cell.value}
+          </p>
+          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "text-[8px]" : "text-[10px]")}>{cell.note}</p> : null}
         </div>
       ))}
     </div>
@@ -1019,9 +1028,9 @@ export function PlanSurvival({
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
       <div className="@container/flank mt-3 w-full">
-        <div className="flex w-full flex-col items-stretch gap-2 @min-[34rem]/flank:flex-row">
+        <div className="flex w-full flex-col gap-2 @min-[32rem]/flank:grid @min-[32rem]/flank:grid-cols-[minmax(0,1fr)_14.4rem_minmax(0,1fr)] @min-[32rem]/flank:items-start">
           {plan ? (
-            <div className="order-2 flex min-w-0 flex-1 @min-[34rem]/flank:order-1">
+            <div className="order-2 min-w-0 self-start @min-[32rem]/flank:order-1">
               {view.score ? (
                 <FuturesCard
                   className={flankCard}
@@ -1035,15 +1044,29 @@ export function PlanSurvival({
               )}
             </div>
           ) : null}
-          <div className="order-1 mx-auto w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0 @min-[34rem]/flank:order-2 @min-[34rem]/flank:mx-0">
-            <SurvivalChance
-              percent={view.score ? view.score.score : null}
-              survived={view.score ? view.score.survived : null}
-              paths={view.score ? view.score.paths : null}
-            />
+          <div className="order-1 @min-[32rem]/flank:order-2">
+            <div className="flex items-start gap-2 @min-[32rem]/flank:block">
+              <div className="mx-auto w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0 @min-[32rem]/flank:mx-0">
+                <SurvivalChance
+                  percent={view.score ? view.score.score : null}
+                  survived={view.score ? view.score.survived : null}
+                  paths={view.score ? view.score.paths : null}
+                />
+              </div>
+              {view.score ? (
+                <div className="min-w-0 flex-1 @min-[32rem]/flank:hidden">
+                  <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
+                </div>
+              ) : null}
+            </div>
           </div>
           {plan ? (
-            <div className="order-3 flex min-w-0 flex-1">
+            <div className="order-3 flex min-w-0 flex-col gap-2 self-start">
+              {view.score ? (
+                <div className="hidden min-w-0 @min-[32rem]/flank:block">
+                  <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
+                </div>
+              ) : null}
               {view.score ? (
                 <HistoricalStretches className={flankCard} plan={plan} />
               ) : (
@@ -1104,7 +1127,6 @@ export function PlanSurvival({
         again={!checking && Boolean(view.score)}
         onClick={onRun}
       />
-      <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} />
       {plan && showPaths ? (
         <FuturesSketch
           plan={plan}
