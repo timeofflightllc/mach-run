@@ -900,7 +900,7 @@ function IncomeRow({
                   Save income
                 </button>
                 <button type="button" className="min-h-12 rounded-xl border border-negative/35 bg-negative/10 px-3 text-base font-medium text-negative hover:bg-negative/15" onClick={onRemove}>
-                  Remove
+                  Remove income
                 </button>
               </>
             ) : null}
@@ -956,7 +956,7 @@ function IncomeRow({
                   Save income
                 </button>
                 <button type="button" className="mt-2 block min-h-12 w-full rounded-xl border border-negative/35 bg-negative/10 px-3 text-base font-medium text-negative hover:bg-negative/15" onClick={onRemove}>
-                  Remove
+                  Remove income
                 </button>
               </div>
             ) : null}
