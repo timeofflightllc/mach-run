@@ -248,12 +248,10 @@ function SurvivalChance({
   percent,
   survived = null,
   paths = null,
-  snug = false,
 }: {
   percent: number | null;
   survived?: number | null;
   paths?: number | null;
-  snug?: boolean;
 }) {
   const value = percent == null ? null : Math.max(0, Math.min(100, percent));
   const cap = GAUGE.stroke / 2;
@@ -296,7 +294,7 @@ function SurvivalChance({
   }
   return (
     <div
-      className={cn("flex flex-col items-center", snug ? "w-full min-w-0" : "shrink-0")}
+      className="flex shrink-0 flex-col items-center"
       aria-label={
         value == null
           ? "Probability of Mission Success, not run yet"
@@ -401,7 +399,7 @@ function SurvivalChance({
           {BAND_NOTES[bandTip.tone]}
         </span>
       ) : null}
-      <p className={cn("-mt-4 max-w-[14.4rem] text-center text-[11px] font-bold uppercase not-italic leading-snug tracking-[0.12em] text-slate-900", !snug && "md:max-w-none md:text-sm")}>
+      <p className="-mt-4 max-w-[14.4rem] text-center text-[11px] font-bold uppercase not-italic leading-snug tracking-[0.12em] text-slate-900 md:max-w-none md:text-sm">
         Probability of
         <br />
         <span className="whitespace-nowrap">Mission Success</span>
@@ -412,7 +410,7 @@ function SurvivalChance({
         </p>
       ) : null}
       {value != null ? (
-        <p className={cn("mt-1.5 w-full text-balance text-center font-display font-black leading-none tracking-tight text-black", snug ? "text-3xl" : "text-2xl md:text-4xl")}>
+        <p className="mt-1.5 text-center font-display text-2xl font-black leading-tight tracking-tight text-black md:text-4xl">
           {likelihood(value).words} {likelihood(value).mark}
         </p>
       ) : null}
@@ -1016,24 +1014,18 @@ export function PlanSurvival({
   }
   const checking = view.status === "running";
   return (
-    <div className={cn(card, "@container/sim", showPaths && "flex h-full min-h-0 flex-1 flex-col")}>
+    <div className={cn(card, showPaths && "flex h-full min-h-0 flex-1 flex-col")}>
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
-      <div className="mt-3 flex flex-col items-center gap-4 @min-[54rem]/sim:flex-row @min-[54rem]/sim:items-start">
-        <div className="flex w-full min-w-0 max-w-[17rem] shrink-0 flex-col items-center">
-          <SurvivalChance
-            snug
-            percent={view.score ? view.score.score : null}
-            survived={view.score ? view.score.survived : null}
-            paths={view.score ? view.score.paths : null}
-          />
-          <div className="w-full">
-            <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} pair />
-          </div>
-        </div>
+      <div className="mt-3 flex flex-col items-center gap-4">
+        <SurvivalChance
+          percent={view.score ? view.score.score : null}
+          survived={view.score ? view.score.survived : null}
+          paths={view.score ? view.score.paths : null}
+        />
         {plan ? (
-          <div className="@container/pair w-full min-w-0 flex-1">
-            <div className="flex w-full min-w-0 flex-col items-stretch gap-2 @min-[42rem]/pair:flex-row">
+          <div className="@container/pair w-full min-w-0">
+            <div className="flex w-full min-w-0 flex-col items-stretch gap-2 @min-[40rem]/pair:flex-row">
             {view.score ? (
               <>
                 <FuturesCard
@@ -1106,6 +1098,7 @@ export function PlanSurvival({
         again={!checking && Boolean(view.score)}
         onClick={onRun}
       />
+      <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} />
       {plan && showPaths ? (
         <FuturesSketch
           plan={plan}
