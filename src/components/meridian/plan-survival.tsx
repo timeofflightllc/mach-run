@@ -92,10 +92,12 @@ export function RunFacts({
   score,
   plan,
   real,
+  pair = false,
 }: {
   score: SurvivalScore | null;
   plan: Plan | null;
   real: boolean;
+  pair?: boolean;
 }) {
   if (!score) {
     return (
@@ -136,12 +138,21 @@ export function RunFacts({
   return (
     <div
       className={cn(
-        "mt-3 grid grid-cols-1 divide-y divide-[#d5d0c6] overflow-hidden rounded-md border border-[#d5d0c6] sm:divide-x sm:divide-y-0",
-        cells.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3",
+        "mt-3 grid overflow-hidden rounded-md border border-[#d5d0c6]",
+        pair
+          ? "grid-cols-2"
+          : cn("grid-cols-1 divide-y divide-[#d5d0c6] sm:divide-x sm:divide-y-0", cells.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3"),
       )}
     >
-      {cells.map((cell) => (
-        <div key={cell.label} className="min-w-0 px-3 py-2">
+      {cells.map((cell, index) => (
+        <div
+          key={cell.label}
+          className={cn(
+            "min-w-0 px-3 py-2",
+            pair && index % 2 === 0 && "border-r border-[#d5d0c6]",
+            pair && index >= 2 && "border-t border-[#d5d0c6]",
+          )}
+        >
           <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">{cell.label}</p>
           <p className="mt-0.5 text-sm font-medium text-slate-900">{cell.value}</p>
           {cell.note ? <p className="text-[10px] leading-snug text-slate-500">{cell.note}</p> : null}
@@ -1000,11 +1011,14 @@ export function PlanSurvival({
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
       <div className="mt-3 flex flex-col items-center gap-3 @min-[32rem]:flex-row @min-[32rem]:items-start">
-        <SurvivalChance
-          percent={view.score ? view.score.score : null}
-          survived={view.score ? view.score.survived : null}
-          paths={view.score ? view.score.paths : null}
-        />
+        <div className="flex w-full min-w-0 flex-col @min-[32rem]:w-[22rem] @min-[32rem]:shrink-0">
+          <SurvivalChance
+            percent={view.score ? view.score.score : null}
+            survived={view.score ? view.score.survived : null}
+            paths={view.score ? view.score.paths : null}
+          />
+          <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} pair />
+        </div>
         {plan ? (
           <div className="@container/pair w-full min-w-0 flex-1">
             <div className="flex w-full min-w-0 flex-col items-stretch gap-2 @min-[42rem]/pair:flex-row">
@@ -1029,7 +1043,6 @@ export function PlanSurvival({
           </div>
         ) : null}
       </div>
-      <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} />
       <BoydQuote quotes={quotes} pulse={checking} progress={checking ? view.progress : 0} />
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <p className="text-sm text-slate-600">Simulated Market Conditions:</p>
