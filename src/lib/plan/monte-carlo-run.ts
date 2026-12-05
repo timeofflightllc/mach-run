@@ -9,6 +9,8 @@ import {
   createStandardNormal,
   type SwingName,
 } from "./monte-carlo.ts";
+import { isPayCadence } from "./pay-cadence.ts";
+import { usablePaySteps } from "./pay-steps.ts";
 import type {
   Assumptions,
   ContributionRule,
@@ -658,6 +660,7 @@ function contributionFields(rule: ContributionRule) {
 }
 
 function incomeFields(stream: IncomeStream) {
+  const steps = usablePaySteps(stream);
   return {
     id: stream.id,
     kind: stream.kind,
@@ -681,6 +684,18 @@ function incomeFields(stream: IncomeStream) {
     vaRatingPct: stream.vaRatingPct ?? null,
     vaSpouseDependent: stream.vaSpouseDependent ?? null,
     startDayAfterPrevious: Boolean(stream.startDayAfterPrevious),
+    ...(steps.length > 0
+      ? {
+          paySteps: steps.map((step) => ({
+            startDate: step.startDate,
+            endDate: step.endDate ?? null,
+            monthlyAmount: step.monthlyAmount,
+            payCadence: isPayCadence(step.payCadence) ? step.payCadence : null,
+            payAmount: step.payAmount != null && Number.isFinite(step.payAmount) ? step.payAmount : null,
+            colaPct: typeof step.colaPct === "number" && Number.isFinite(step.colaPct) ? step.colaPct : null,
+          })),
+        }
+      : {}),
   };
 }
 

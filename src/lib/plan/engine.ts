@@ -30,6 +30,7 @@ import { five29Ended } from "./college-529.ts";
 import { mortgagePaymentDue, portfolioEquity, remainingMortgage } from "./mortgage.ts";
 import { liabilityPaymentDue, remainingLiability } from "./liability.ts";
 import { paycheckFromMonthly } from "./pay-cadence.ts";
+import { usablePaySteps } from "./pay-steps.ts";
 import type {
   FundingGap,
   IncomeStage,
@@ -202,19 +203,47 @@ export function streamNominalAt(
 ): number {
   const win = streamWindow(plan, stream);
   if (!inRange(cursor, win.start, win.end)) return 0;
-  const colaAnnual = streamColaAnnual(plan, stream, infA);
+  const steps = usablePaySteps(stream);
+  if (steps.length === 0) {
+    const colaAnnual = streamColaAnnual(plan, stream, infA);
+    const years = calendarColaYears(monthStart(plan.assumptions.asOfDate), cursor);
+    const tracksInflation = stream.colaPct == null;
+    const grow = (base: number) =>
+      inflationIndex != null && tracksInflation
+        ? base * inflationIndex
+        : base * (1 + colaAnnual) ** years;
+    if (isAnnualPaycheck(stream)) {
+      const start = monthStart(win.start);
+      if (cursor.getMonth() !== start.getMonth()) return 0;
+      return grow(annualPaycheckBase(stream));
+    }
+    return grow(streamBenefitToday(plan, stream, cursor));
+  }
+  let covering: (typeof steps)[number] | null = null;
+  for (const step of steps) {
+    if (inRange(cursor, step.startDate, step.endDate)) covering = step;
+  }
+  if (!covering) return 0;
+  const ownRate = typeof covering.colaPct === "number" && Number.isFinite(covering.colaPct);
+  const colaAnnual = ownRate ? covering.colaPct! / 100 : streamColaAnnual(plan, stream, infA);
   const years = calendarColaYears(monthStart(plan.assumptions.asOfDate), cursor);
-  const tracksInflation = stream.colaPct == null;
+  const tracksInflation = !ownRate && stream.colaPct == null;
   const grow = (base: number) =>
     inflationIndex != null && tracksInflation
       ? base * inflationIndex
       : base * (1 + colaAnnual) ** years;
-  if (isAnnualPaycheck(stream)) {
-    const start = monthStart(win.start);
-    if (cursor.getMonth() !== start.getMonth()) return 0;
-    return grow(annualPaycheckBase(stream));
+  const yearly =
+    covering.payCadence === "year" &&
+    (stream.kind === "salary" || stream.kind === "bonus" || stream.kind === "allowance");
+  if (yearly) {
+    if (cursor.getMonth() !== monthStart(covering.startDate).getMonth()) return 0;
+    const typed =
+      covering.payAmount != null && Number.isFinite(covering.payAmount)
+        ? covering.payAmount
+        : paycheckFromMonthly(covering.monthlyAmount || 0, "year");
+    return grow(typed);
   }
-  return grow(streamBenefitToday(plan, stream, cursor));
+  return grow(covering.monthlyAmount || 0);
 }
 
 function contributionDueThisMonth(

@@ -1,7 +1,8 @@
-import { LUMP_PURCHASES, type Plan, type Portfolio } from "./types.ts";
+import { LUMP_PURCHASES, type IncomeStream, type PayStep, type Plan, type Portfolio } from "./types.ts";
 import { coerceIsoDate, todayIso, validIso } from "./dates.ts";
 import { institutionFields } from "./institutions.ts";
 import { isPayCadence } from "./pay-cadence.ts";
+import { usablePaySteps } from "./pay-steps.ts";
 
 /**
  * Blank household. Observe accounts, income stages, and contribution rules
@@ -41,6 +42,25 @@ export function createDefaultPlan(): Plan {
   };
 }
 
+/**
+ * Keep structurally valid steps in the order they were stored.
+ * Kind does not drop them: a military row can hold steps the engine will ignore
+ * until the paycheck is salary, bonus, or allowance again.
+ */
+function payStepsToStore(stream: IncomeStream): PayStep[] | undefined {
+  const raw = stream.paySteps;
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const probe: IncomeStream =
+    stream.kind === "salary" || stream.kind === "bonus" || stream.kind === "allowance"
+      ? stream
+      : { ...stream, kind: "salary" };
+  const usable = usablePaySteps(probe);
+  if (usable.length === 0) return undefined;
+  const keep = new Set<PayStep>(usable);
+  const ordered = raw.filter((step): step is PayStep => keep.has(step));
+  return ordered.length > 0 ? ordered : undefined;
+}
+
 export function ensurePlan(plan: Plan): Plan {
   const next: Plan = {
     ...plan,
@@ -58,14 +78,20 @@ export function ensurePlan(plan: Plan): Plan {
     next.assumptions = { ...next.assumptions, retirementReturnPct: 5 };
   }
   const asOf = next.assumptions.asOfDate;
-  next.incomes = next.incomes.map((s) => ({
-    ...s,
-    startDate: coerceIsoDate(s.startDate) || s.startDate || asOf,
-    endDate: s.endDate ? coerceIsoDate(s.endDate) || s.endDate : null,
-    monthlyAmount: Number.isFinite(s.monthlyAmount) ? s.monthlyAmount : 0,
-    payCadence: isPayCadence(s.payCadence) ? s.payCadence : undefined,
-    payAmount: s.payAmount != null && Number.isFinite(s.payAmount) ? s.payAmount : undefined,
-  }));
+  next.incomes = next.incomes.map((s) => {
+    const income: IncomeStream = {
+      ...s,
+      startDate: coerceIsoDate(s.startDate) || s.startDate || asOf,
+      endDate: s.endDate ? coerceIsoDate(s.endDate) || s.endDate : null,
+      monthlyAmount: Number.isFinite(s.monthlyAmount) ? s.monthlyAmount : 0,
+      payCadence: isPayCadence(s.payCadence) ? s.payCadence : undefined,
+      payAmount: s.payAmount != null && Number.isFinite(s.payAmount) ? s.payAmount : undefined,
+    };
+    const paySteps = payStepsToStore(s);
+    if (paySteps) income.paySteps = paySteps;
+    else delete income.paySteps;
+    return income;
+  });
   next.portfolios = next.portfolios.map((p) => {
     const legacy = (p as { endAtChildAge23?: boolean }).endAtChildAge23 === true;
     const { endAtChildAge23: _legacyAge, ...rest } = p as Portfolio & {

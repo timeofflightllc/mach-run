@@ -168,6 +168,21 @@ export interface ContributionRule {
   stopDate?: string | null;
 }
 
+export interface PayStep {
+  id: string;
+  startDate: string;
+  /** Last month this amount is paid. Null runs through the income window. */
+  endDate: string | null;
+  /** Today's dollars, monthly. Same unit as the income. */
+  monthlyAmount: number;
+  /** How this step was typed. Missing means monthly. */
+  payCadence?: "week" | "biweek" | "month" | "year";
+  /** The amount they typed, in payCadence. Monthly equivalent is monthlyAmount. */
+  payAmount?: number;
+  /** null = use the income COLA. 0 = no raise on this step. */
+  colaPct: number | null;
+}
+
 export interface IncomeStream {
   id: string;
   name: string;
@@ -208,6 +223,11 @@ export interface IncomeStream {
   vaSpouseDependent?: boolean;
   /** Start date tracks the day after the previous income ends. */
   startDayAfterPrevious?: boolean;
+  /**
+   * Later amounts on this same paycheck. Missing, empty, or unusable means
+   * the single monthlyAmount still drives the run.
+   */
+  paySteps?: PayStep[];
 }
 
 export type SpendKind = "routine" | "lump";
