@@ -10,7 +10,7 @@ import { StaleRunPrompt } from "@/components/meridian/confirm-remove";
 import { CalculateButton } from "@/components/meridian/calculate-button";
 import { AdvisoryStrip } from "@/components/meridian/advisory-note";
 import { CashChart, MonteCarloBandChart, NetWorthChart, WealthChart } from "@/components/meridian/charts";
-import { BoydQuote, MonteCarloStaleNotice, PlanSurvival, readPlanSurvivalMinimized, RunMonteCarloButton, SurvivalChartNote, type SurvivalView } from "@/components/meridian/plan-survival";
+import { BoydQuote, MonteCarloStaleNotice, PlanSurvival, readPlanSurvivalMinimized, readShowPaths, RunFacts, RunMonteCarloButton, SurvivalChartNote, type SurvivalView } from "@/components/meridian/plan-survival";
 import { useBoydQuotes } from "@/components/meridian/use-boyd-quotes";
 import { Pinnable, useChartPins } from "@/components/meridian/chart-pin";
 import { ContributionForm } from "@/components/meridian/contribution-form";
@@ -506,6 +506,7 @@ function MonteCarloTab({
     <div className="flex min-w-0 flex-col gap-3">
       <PhaseLabel id="ooda-monte" label="Monte Carlo" />
       {stale && score ? <MonteCarloStaleNotice onRun={onRun} /> : null}
+      {unlocked ? <RunFacts score={score} plan={plan} real={real} /> : null}
       <div className="relative">
         {unlocked && score && score.bands.length > 0 ? (
           <MonteCarloBandChart
@@ -1624,15 +1625,17 @@ function Home() {
     }
     const begin = () => {
       if (survivalTask.current?.controller !== controller) return;
+      const showPaths = readShowPaths();
       void runSurvival(snapshot, swing, {
         signal,
+        paths: showPaths,
         onProgress: (done, paths, traces) => {
           if (survivalTask.current?.controller !== controller) return;
           const progress = paths > 0 ? done / paths : 0;
           setSurvival((prev) => {
             const cur = prev[key];
             if (!cur || cur.status !== "running") return prev;
-            return { ...prev, [key]: { ...cur, progress, live: traces } };
+            return { ...prev, [key]: { ...cur, progress, live: traces ?? null } };
           });
         },
       }).then(

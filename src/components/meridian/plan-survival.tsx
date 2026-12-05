@@ -26,6 +26,7 @@ export type SurvivalView = {
 };
 
 const LOCKED_MIN_KEY = "mach-plan-survival-min";
+const SHOW_PATHS_KEY = "mach-show-paths";
 
 function readLockedMin() {
   try {
@@ -48,6 +49,22 @@ function writeLockedMin(min: boolean) {
   }
 }
 
+export function readShowPaths() {
+  try {
+    return window.localStorage.getItem(SHOW_PATHS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeShowPaths(on: boolean) {
+  try {
+    window.localStorage.setItem(SHOW_PATHS_KEY, on ? "1" : "0");
+  } catch {
+    /* keep the choice for this visit */
+  }
+}
+
 const card =
   "relative rounded-xl bg-white p-4 text-slate-800 shadow-[0_0_0_1px_#c8d2de] sm:p-5";
 
@@ -56,6 +73,83 @@ const CHOICES: { id: SwingName; label: string }[] = [
   { id: "typical", label: "Typical" },
   { id: "rough", label: "Rough" },
 ];
+
+function observeReturnLabel(pct: number): string {
+  if (!Number.isFinite(pct)) return "—";
+  const rounded = Math.round(pct * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return `${text}%`;
+}
+
+function downYearLabel(down: number, scored: number): string {
+  const pct = (down / scored) * 100;
+  const rounded = Math.round(pct * 10) / 10;
+  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`;
+}
+
+/** What the 1,000 futures did. No chart. */
+export function RunFacts({
+  score,
+  plan,
+  real,
+}: {
+  score: SurvivalScore | null;
+  plan: Plan | null;
+  real: boolean;
+}) {
+  if (!score) {
+    return (
+      <p className="mt-3 text-center text-sm leading-relaxed text-slate-600">
+        Run Monte Carlo to see what the 1,000 futures did.
+      </p>
+    );
+  }
+  const swing = CHOICES.find((choice) => choice.id === score.swing)?.label ?? score.swing;
+  const observe = plan ? plan.assumptions.defaultReturnPct : null;
+  const showDown =
+    observe != null &&
+    observe > 0 &&
+    score.downYears != null &&
+    score.yearsScored != null &&
+    score.yearsScored > 0;
+  const last = score.bands.length > 0 ? score.bands[score.bands.length - 1] : null;
+  const end = last
+    ? `${usdCompact(real ? last.p10Real : last.p10)} · ${usdCompact(real ? last.p50Real : last.p50)} · ${usdCompact(real ? last.p90Real : last.p90)}`
+    : "—";
+  const cells: { label: string; value: string; note?: string }[] = [
+    {
+      label: "Market",
+      value: observe != null ? `${swing} · ${observeReturnLabel(observe)}` : swing,
+    },
+    {
+      label: "Ran out",
+      value: `${(score.paths - score.survived).toLocaleString("en-US")} of ${score.paths.toLocaleString("en-US")}`,
+    },
+  ];
+  if (showDown && score.downYears != null && score.yearsScored != null) {
+    cells.push({
+      label: "Down years",
+      value: downYearLabel(score.downYears, score.yearsScored),
+    });
+  }
+  cells.push({ label: "At the end", value: end, note: last ? "Low, middle, high" : undefined });
+  return (
+    <div
+      className={cn(
+        "mt-3 grid grid-cols-1 divide-y divide-[#d5d0c6] overflow-hidden rounded-md border border-[#d5d0c6] sm:divide-x sm:divide-y-0",
+        cells.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3",
+      )}
+    >
+      {cells.map((cell) => (
+        <div key={cell.label} className="min-w-0 px-3 py-2">
+          <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">{cell.label}</p>
+          <p className="mt-0.5 text-sm font-medium text-slate-900">{cell.value}</p>
+          {cell.note ? <p className="text-[10px] leading-snug text-slate-500">{cell.note}</p> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const countCard = "w-full min-w-0 sm:h-[14.5rem] sm:flex-1 sm:overflow-hidden";
 
@@ -798,6 +892,7 @@ export function PlanSurvival({
 }) {
   const quotes = useBoydQuotes();
   const [lockedMin, setLockedMin] = useState(readLockedMin);
+  const [showPaths, setShowPaths] = useState(readShowPaths);
   if (locked && lockedMin) {
     return (
       <button
@@ -898,7 +993,7 @@ export function PlanSurvival({
   }
   const checking = view.status === "running";
   return (
-    <div className={cn(card, "flex h-full min-h-0 flex-1 flex-col")}>
+    <div className={cn(card, showPaths && "flex h-full min-h-0 flex-1 flex-col")}>
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
       <div className="mt-3 flex flex-col items-center gap-3 @min-[32rem]:flex-row @min-[32rem]:items-start">
@@ -929,8 +1024,9 @@ export function PlanSurvival({
           </div>
         ) : null}
       </div>
+      <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} />
       <BoydQuote quotes={quotes} pulse={checking} progress={checking ? view.progress : 0} />
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
         <p className="text-sm text-slate-600">Simulated Market Conditions:</p>
         <div className="inline-flex rounded-lg bg-slate-100 p-1">
         {CHOICES.map((choice) => {
@@ -951,7 +1047,25 @@ export function PlanSurvival({
           );
         })}
         </div>
+        <button
+          type="button"
+          aria-pressed={showPaths}
+          onClick={() => {
+            const next = !showPaths;
+            setShowPaths(next);
+            writeShowPaths(next);
+          }}
+          className={cn(
+            "h-8 rounded-md px-3 text-xs font-medium",
+            showPaths ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:text-slate-900",
+          )}
+        >
+          Show paths
+        </button>
       </div>
+      <p className="mt-1 text-center text-[11px] leading-snug text-slate-500">
+        Off keeps this page light. The Monte Carlo tab still has the chart.
+      </p>
       <p className="mt-2 text-center text-xs leading-relaxed text-slate-600">
         Calm is quieter markets. Typical is the usual swing. Rough is wider markets.
         Choose one, then run it.
@@ -962,7 +1076,7 @@ export function PlanSurvival({
         again={!checking && Boolean(view.score)}
         onClick={onRun}
       />
-      {plan ? (
+      {plan && showPaths ? (
         <FuturesSketch
           plan={plan}
           longevityAge={longevityAge}

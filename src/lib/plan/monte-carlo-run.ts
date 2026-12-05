@@ -5,6 +5,7 @@ import { simulate, type ReturnShocks } from "./engine.ts";
 import {
   DEFAULT_SWING,
   SWING_PRESETS,
+  applyShock,
   createStandardNormal,
   type SwingName,
 } from "./monte-carlo.ts";
@@ -33,6 +34,8 @@ type WorkerMessage = {
   total?: number;
   survived?: number;
   runOutAges?: number[];
+  downYears?: number | null;
+  yearsScored?: number | null;
   columns?: [number, WorkerColumn][];
   message?: string;
 };
@@ -62,6 +65,7 @@ function scoreFrom(
   survived: number,
   runOutAges: number[],
   columns: Map<number, WorkerColumn>,
+  tally: YearTally,
 ): SurvivalScore {
   return {
     score: survivalPercent(survived, PATHS),
@@ -70,6 +74,8 @@ function scoreFrom(
     swing,
     hash,
     runOutAge: middleRunOutAge(runOutAges),
+    downYears: tally.downYears,
+    yearsScored: tally.yearsScored,
     bands: bandsFrom(columns),
     traces: tracesFrom(columns),
   };
@@ -113,6 +119,10 @@ export type SurvivalScore = {
   hash: string;
   /** Middle age among futures that run out. Null when every future still has money. */
   runOutAge: number | null;
+  /** Year-draws below zero, around the Observe return. Null when that return is not above zero. */
+  downYears: number | null;
+  /** Year-draws scored for that count. Null when the Observe return is not above zero. */
+  yearsScored: number | null;
   /** Year-end spendable percentiles. Empty when a path did not report balances. */
   bands: SurvivalBand[];
   /** Every future drawn on the chart. Null when a path did not report balances. */
@@ -121,10 +131,41 @@ export type SurvivalScore = {
 
 type YearEnd = { year: number; nominal: number; real: number };
 
-type PathResult = { depletedAge: number | null; yearEnds?: YearEnd[] };
+type YearTally = { downYears: number | null; yearsScored: number | null };
+
+type PathResult = {
+  depletedAge: number | null;
+  yearEnds?: YearEnd[];
+  downYears?: number | null;
+  yearsScored?: number | null;
+};
+
+function addTally(total: YearTally, next: YearTally): YearTally {
+  if (total.downYears == null || total.yearsScored == null) return total;
+  if (next.downYears == null || next.yearsScored == null) {
+    return { downYears: null, yearsScored: null };
+  }
+  return {
+    downYears: total.downYears + next.downYears,
+    yearsScored: total.yearsScored + next.yearsScored,
+  };
+}
+
+function sumTallies(parts: YearTally[]): YearTally {
+  return parts.reduce<YearTally>((total, next) => addTally(total, next), { downYears: 0, yearsScored: 0 });
+}
+
+function tallyFrom(result: PathResult): YearTally {
+  if (result.downYears == null || result.yearsScored == null) {
+    return { downYears: null, yearsScored: null };
+  }
+  return { downYears: result.downYears, yearsScored: result.yearsScored };
+}
 
 export type SurvivalOptions = {
   signal?: AbortSignal;
+  /** Read once when the run starts. Progress includes the picture only when this is true. */
+  paths?: boolean;
   onProgress?: (done: number, paths: number, traces: SurvivalTraces | null) => void;
   /** Test seam. Production callers omit this and the engine runs the path. */
   runOne?: (plan: Plan, shocks: ReturnShocks) => PathResult;
@@ -234,11 +275,14 @@ async function runInWorkers(
     const onAbort = () => finish(null);
     opts?.signal?.addEventListener("abort", onAbort, { once: true });
 
+    const picture = opts?.paths === true;
     const partial = ranges.map(() => ({
       done: 0,
       survived: 0,
       runOutAges: [] as number[],
       columns: new Map<number, WorkerColumn>(),
+      downYears: null as number | null,
+      yearsScored: null as number | null,
       finished: false,
     }));
 
@@ -246,21 +290,25 @@ async function runInWorkers(
       let totalDone = 0;
       let totalSurvived = 0;
       const allAges: number[] = [];
-      const merged = new Map<number, WorkerColumn>();
+      const finished = partial.every((p) => p.finished);
       for (const p of partial) {
         totalDone += p.done;
         totalSurvived += p.survived;
         allAges.push(...p.runOutAges);
-        mergeColumns(merged, p.columns);
       }
-      opts?.onProgress?.(totalDone, PATHS, tracesFrom(merged));
+      let merged: Map<number, WorkerColumn> | null = null;
+      if (picture || finished) {
+        merged = new Map();
+        for (const p of partial) mergeColumns(merged, p.columns);
+      }
+      opts?.onProgress?.(totalDone, PATHS, picture && merged ? tracesFrom(merged) : null);
       await paint();
       if (opts?.signal?.aborted) {
         finish(null);
         return;
       }
-      if (partial.every((p) => p.finished)) {
-        finish(scoreFrom(swing, hash, totalSurvived, allAges, merged));
+      if (finished && merged) {
+        finish(scoreFrom(swing, hash, totalSurvived, allAges, merged, sumTallies(partial)));
       }
     };
 
@@ -278,8 +326,10 @@ async function runInWorkers(
         if (!slot) return;
         slot.done = msg.done ?? slot.done;
         slot.survived = msg.survived ?? slot.survived;
-        slot.runOutAges = msg.runOutAges ?? slot.runOutAges;
-        slot.columns = columnsFromEntries(msg.columns);
+        if (msg.runOutAges) slot.runOutAges = msg.runOutAges;
+        if (msg.columns) slot.columns = columnsFromEntries(msg.columns);
+        if ("downYears" in msg) slot.downYears = msg.downYears ?? null;
+        if ("yearsScored" in msg) slot.yearsScored = msg.yearsScored ?? null;
         if (msg.type === "done") slot.finished = true;
         await report();
       };
@@ -290,6 +340,7 @@ async function runInWorkers(
         start: ranges[i].start,
         count: ranges[i].count,
         workerId: i,
+        paths: picture,
       });
     }
   });
@@ -303,12 +354,14 @@ async function runOnMain(
 ): Promise<SurvivalScore | null> {
   const ready = plan;
   if (opts?.signal?.aborted) return null;
+  const picture = opts?.paths === true;
   const runOne = opts?.runOne ?? defaultRun;
   const years = calendarYears(ready);
   const stdev = SWING_PRESETS[swing];
   let survived = 0;
   const runOutAges: number[] = [];
   const columns = new Map<number, { nominal: number[]; real: number[] }>();
+  let tally: YearTally = { downYears: 0, yearsScored: 0 };
   let paintedAt = performance.now();
   for (let path = 0; path < PATHS; path++) {
     if (opts?.signal?.aborted) return null;
@@ -331,6 +384,7 @@ async function runOnMain(
     }
     if (result.depletedAge == null) survived += 1;
     else runOutAges.push(result.depletedAge);
+    tally = addTally(tally, tallyFrom(result));
     if (result.yearEnds) {
       for (const row of result.yearEnds) {
         let col = columns.get(row.year);
@@ -344,7 +398,7 @@ async function runOnMain(
     }
     const done = path + 1;
     if (done === PATHS || performance.now() - paintedAt >= PAINT_MS) {
-      opts?.onProgress?.(done, PATHS, tracesFrom(columns));
+      opts?.onProgress?.(done, PATHS, picture ? tracesFrom(columns) : null);
       await paint();
       if (opts?.signal?.aborted) return null;
       paintedAt = performance.now();
@@ -357,6 +411,8 @@ async function runOnMain(
     swing,
     hash,
     runOutAge: middleRunOutAge(runOutAges),
+    downYears: tally.downYears,
+    yearsScored: tally.yearsScored,
     bands: bandsFrom(columns),
     traces: tracesFrom(columns),
   };
@@ -377,9 +433,22 @@ export function runOnePath(
     stdev,
     zForYear: (year) => zByYear.get(year) ?? 0,
   };
+  const stated = plan.assumptions.defaultReturnPct / 100;
+  let downYears: number | null = null;
+  let yearsScored: number | null = null;
+  if (stated > 0) {
+    let down = 0;
+    for (const year of years) {
+      if (applyShock(stated, zByYear.get(year) ?? 0, stdev) < 0) down += 1;
+    }
+    downYears = down;
+    yearsScored = years.length;
+  }
   const sim = simulate(plan, { shocks, lite: true, normalized: true });
   return {
     depletedAge: sim.depletedAge,
+    downYears,
+    yearsScored,
     yearEnds: sim.years.map((year) => ({
       year: year.year,
       nominal: year.endSpendable,

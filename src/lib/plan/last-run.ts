@@ -90,6 +90,10 @@ function isSwing(value: unknown): value is SurvivalScore["swing"] {
   return value === "calm" || value === "typical" || value === "rough";
 }
 
+function wholeTally(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 function readScore(value: unknown): SurvivalScore | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Partial<SurvivalScore>;
@@ -114,6 +118,8 @@ function readScore(value: unknown): SurvivalScore | null {
     swing: row.swing,
     hash: row.hash,
     runOutAge: typeof row.runOutAge === "number" && Number.isFinite(row.runOutAge) ? row.runOutAge : null,
+    downYears: wholeTally(row.downYears),
+    yearsScored: wholeTally(row.yearsScored),
     bands: row.bands,
     traces: safeTraces,
   };
