@@ -41,21 +41,28 @@ test("a paycheck end moves the raise that follows it, and no other raise", () =>
   const first = step({ id: "first", monthlyAmount: 1000, startDate: "2027-12-01", endDate: null });
   const later = step({ id: "later", monthlyAmount: 2000, startDate: "2030-06-01", endDate: "2034-01-01" });
   const moved = stepsAfterPaycheckEnd([first, later], null, "2031-01-01");
-  assert.equal(moved?.[0].startDate, "2031-01-01");
+  assert.equal(moved?.[0].startDate, "2031-02-01");
   assert.equal(moved?.[1].startDate, "2030-06-01");
   assert.equal(moved?.[1].endDate, "2034-01-01");
 
   const again = stepsAfterPaycheckEnd(moved, "2031-01-01", "2033-06-01");
   assert.equal(again?.[0].id, "first");
-  assert.equal(again?.[0].startDate, "2033-06-01");
+  assert.equal(again?.[0].startDate, "2033-07-01");
   assert.equal(again?.[1].startDate, "2030-06-01");
 });
 
-test("the first raise starts on a paycheck end that is already set", () => {
-  assert.equal(newRaiseStartDate("2026-12-01", "2031-01-01", 0, "2027-12-01"), "2031-01-01");
+test("the first raise starts the month after a paycheck end that is already set", () => {
+  assert.equal(newRaiseStartDate("2026-12-01", "2031-01-01", 0, "2027-12-01"), "2031-02-01");
+  assert.equal(newRaiseStartDate("2026-12-01", "2029-03-01", 0, "2027-12-01"), "2029-04-01");
   assert.equal(newRaiseStartDate("2026-12-01", null, 0, "2027-12-01"), "2027-12-01");
   assert.equal(newRaiseStartDate("2026-12-01", "2031-01-01", 1, "2032-01-01"), "2032-01-01");
   assert.equal(newRaiseStartDate("2032-01-01", "2027-01-01", 0, "2033-01-01"), "2033-01-01");
+});
+
+test("a raise that still starts in the old end month moves to the month after the new end", () => {
+  const raise = step({ id: "first", monthlyAmount: 1000, startDate: "2029-03-01", endDate: null });
+  const moved = stepsAfterPaycheckEnd([raise], "2029-03-01", "2029-03-31");
+  assert.equal(moved?.[0].startDate, "2029-04-01");
 });
 
 test("clearing the paycheck end leaves raise starts alone", () => {
@@ -67,7 +74,7 @@ test("clearing the paycheck end leaves raise starts alone", () => {
 test("a raise end that would fall before the new start is cleared so the raise still pays", () => {
   const raise = step({ id: "first", monthlyAmount: 1000, startDate: "2027-12-01", endDate: "2029-01-01" });
   const moved = stepsAfterPaycheckEnd([raise], "2028-01-01", "2031-01-01");
-  assert.equal(moved?.[0].startDate, "2031-01-01");
+  assert.equal(moved?.[0].startDate, "2031-02-01");
   assert.equal(moved?.[0].endDate, null);
   assert.equal(usablePaySteps({ kind: "salary", paySteps: moved }).length, 1);
 });

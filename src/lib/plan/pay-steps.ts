@@ -1,4 +1,4 @@
-import { validIso, yearMonth } from "./dates.ts";
+import { monthAfter, validIso, yearMonth } from "./dates.ts";
 import type { IncomeStream, PayStep } from "./types.ts";
 
 function earnedPay(kind: IncomeStream["kind"]): boolean {
@@ -45,9 +45,9 @@ export function usablePaySteps(stream: Pick<IncomeStream, "kind" | "paySteps">):
 
 /**
  * The raise that follows the paycheck end.
- * A new paycheck end moves that raise's start to the same date.
- * A blank end moves nothing. Other raises stay put.
- * Returns the same list when nothing changes.
+ * A new paycheck end moves that raise's start to the first day of the next month.
+ * The end month itself still belongs to the paycheck. A blank end moves nothing.
+ * Other raises stay put. Returns the same list when nothing changes.
  */
 export function stepsAfterPaycheckEnd(
   steps: PayStep[] | undefined,
@@ -59,26 +59,29 @@ export function stepsAfterPaycheckEnd(
   const dated = steps.filter((step) => validIso(step.startDate));
   if (dated.length === 0) return steps;
   const previousMonth = previousEnd && validIso(previousEnd) ? yearMonth(previousEnd) : "";
+  const previousFollow = previousMonth ? yearMonth(monthAfter(previousEnd)) : "";
   const sorted = dated.slice().sort(byStartThenId);
   const linked = previousMonth
-    ? sorted.find((step) => yearMonth(step.startDate) === previousMonth)
+    ? sorted.find((step) => yearMonth(step.startDate) === previousFollow) ??
+      sorted.find((step) => yearMonth(step.startDate) === previousMonth)
     : undefined;
   const target = linked ?? sorted[0];
-  const nextMonth = yearMonth(nextEnd);
+  const nextStart = monthAfter(nextEnd);
+  const nextStartMonth = yearMonth(nextStart);
   const endIsBefore =
-    target.endDate != null && validIso(target.endDate) && yearMonth(target.endDate) < nextMonth;
+    target.endDate != null && validIso(target.endDate) && yearMonth(target.endDate) < nextStartMonth;
   const nextStepEnd = endIsBefore ? null : target.endDate;
-  if (target.startDate === nextEnd && target.endDate === nextStepEnd) return steps;
+  if (target.startDate === nextStart && target.endDate === nextStepEnd) return steps;
   return steps.map((step) =>
-    step.id === target.id ? { ...step, startDate: nextEnd, endDate: nextStepEnd ?? null } : step,
+    step.id === target.id ? { ...step, startDate: nextStart, endDate: nextStepEnd ?? null } : step,
   );
 }
 
 /**
  * Where a newly added raise starts.
- * The first one starts on the paycheck end when that end is already typed.
+ * The first one starts the month after the paycheck end, when that end is already typed.
  * A later raise keeps the date the form already worked out.
- * An end before the paycheck starts is ignored.
+ * An end that falls before the paycheck starts is ignored.
  */
 export function newRaiseStartDate(
   careerStart: string,
@@ -88,6 +91,8 @@ export function newRaiseStartDate(
 ): string {
   if (raiseCount > 0) return fallbackStart;
   if (!paycheckEnd || !validIso(paycheckEnd)) return fallbackStart;
-  if (validIso(careerStart) && yearMonth(paycheckEnd) < yearMonth(careerStart)) return fallbackStart;
-  return paycheckEnd;
+  const follow = monthAfter(paycheckEnd);
+  if (!follow) return fallbackStart;
+  if (validIso(careerStart) && yearMonth(follow) < yearMonth(careerStart)) return fallbackStart;
+  return follow;
 }

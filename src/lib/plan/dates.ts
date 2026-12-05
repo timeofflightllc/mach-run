@@ -9,6 +9,7 @@ import {
   isEqual,
   parseISO,
   startOfMonth,
+  endOfMonth,
 } from "date-fns";
 
 /** Two-digit / leading-zero years (0029) map into a century.
@@ -66,6 +67,12 @@ export function dayAfter(isoDate: string | null | undefined): string {
 export function monthAfter(endIso: string | null | undefined): string {
   if (!endIso || !validIso(endIso)) return "";
   return iso(addMonths(monthStart(endIso), 1));
+}
+
+/** Last day of that month. The paycheck still pays the whole month. */
+export function monthEnd(isoDate: string | null | undefined): string {
+  if (!isoDate || !validIso(isoDate)) return "";
+  return iso(endOfMonth(parseDate(isoDate)));
 }
 
 /** Last month before `startIso`. Empty if the date is not usable. */

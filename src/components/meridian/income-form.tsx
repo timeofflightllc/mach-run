@@ -12,7 +12,7 @@ import {
 import type { IncomeKind, IncomeStream, PayStep, Plan, TaxTreatment } from "@/lib/plan/types";
 import { newId, usePlanStore } from "@/lib/plan/store";
 import { ssBenefitFromPia, ssBirthFor, ssIncomesToCreate, ssScheduleDates } from "@/lib/plan/social-security";
-import { blankEndLabel, dateAtAge, iso, monthAfter, monthStart, projectionEndMonth, validIso } from "@/lib/plan/dates";
+import { blankEndLabel, dateAtAge, iso, monthAfter, monthEnd, monthStart, projectionEndMonth, validIso } from "@/lib/plan/dates";
 import { usd } from "@/lib/plan/format";
 import { vaPayTodayDollars } from "@/lib/plan/va";
 import { streamWindow } from "@/lib/plan/engine";
@@ -705,7 +705,7 @@ function IncomeRow({
                 value={s.endDate}
                 clearable
                 onValue={(v) => {
-                  const endDate = v === "" ? null : v;
+                  const endDate = v === "" ? null : monthEnd(v);
                   const paySteps = earned
                     ? stepsAfterPaycheckEnd(s.paySteps, s.endDate, endDate)
                     : s.paySteps;
