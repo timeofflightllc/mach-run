@@ -149,10 +149,10 @@ export function RunFacts({
     <div
       className={cn(
         "grid overflow-hidden rounded-md border border-[#d5d0c6]",
-        tight ? "mt-0 w-full" : "mt-3",
-        grid
+        tight ? "mt-0 h-full w-full grid-cols-2 grid-rows-2" : "mt-3",
+        !tight && (grid
           ? "grid-cols-2"
-          : cn("grid-cols-1 divide-y divide-[#d5d0c6] sm:divide-x sm:divide-y-0", cells.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3"),
+          : cn("grid-cols-1 divide-y divide-[#d5d0c6] sm:divide-x sm:divide-y-0", cells.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3")),
       )}
     >
       {cells.map((cell, index) => (
@@ -160,18 +160,18 @@ export function RunFacts({
           key={cell.label}
           className={cn(
             "min-w-0",
-            tight ? "px-1.5 py-1" : "px-3 py-2",
+            tight ? "flex h-full flex-col justify-center px-3 py-4" : "px-3 py-2",
             grid && index % 2 === 0 && "border-r border-[#d5d0c6]",
             grid && index >= 2 && "border-t border-[#d5d0c6]",
           )}
         >
-          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-[8px] tracking-[0.08em]" : "text-[10px] tracking-[0.14em]")}>
+          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-xs tracking-[0.12em]" : "text-[10px] tracking-[0.14em]")}>
             {cell.label}
           </p>
-          <p className={cn("font-medium leading-tight text-slate-900", tight ? "mt-0.5 text-[11px]" : "mt-0.5 text-sm", pair && !tight && "whitespace-pre-line")}>
+          <p className={cn("font-medium text-slate-900", tight ? "mt-1 text-lg leading-snug" : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
             {cell.value}
           </p>
-          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "text-[8px]" : "text-[10px]")}>{cell.note}</p> : null}
+          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 text-xs" : "text-[10px]")}>{cell.note}</p> : null}
         </div>
       ))}
     </div>
@@ -1028,7 +1028,7 @@ export function PlanSurvival({
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
       <div className="mt-3 flex w-full flex-col gap-2">
-        <div className="flex items-start gap-2">
+        <div className="flex items-stretch gap-2">
           <div className="w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0">
             <SurvivalChance
               percent={view.score ? view.score.score : null}
@@ -1037,7 +1037,7 @@ export function PlanSurvival({
             />
           </div>
           {view.score ? (
-            <div className="min-w-0 flex-1">
+            <div className="flex h-full min-w-0 flex-1 self-stretch">
               <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
             </div>
           ) : null}
