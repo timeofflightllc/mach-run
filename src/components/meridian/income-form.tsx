@@ -451,7 +451,8 @@ function IncomeRow({
   const monthAfterPrevious = previous?.endDate ? monthAfter(previous.endDate) : "";
   const previousLabel = previous?.name.trim() || (previous ? `Income ${i}` : "");
   const name = s.name.trim() || `Income ${i + 1}`;
-  const [stepsOpen, setStepsOpen] = useState(false);
+  const hasRaises = (s.paySteps?.length ?? 0) > 0;
+  const [raisesOpen, setRaisesOpen] = useState(hasRaises);
   const earned = earnedPay(s.kind);
   const steps = earned ? usablePaySteps(s) : [];
   const asOf = monthStart(plan.assumptions.asOfDate);
@@ -592,6 +593,206 @@ function IncomeRow({
                   <option value="spouse">{plan.spouse.name.trim() || "Spouse"}</option>
                 </SelectInput>
               </Field>
+            ) : null}
+            {earned ? (
+              <div className="flex flex-col gap-3">
+                <p className="text-center text-sm leading-relaxed text-[#1a2330]">
+                  Does this paycheck have multiple stages or are you expecting specific raises over the life of this paycheck/employment?
+                </p>
+                <div className="mx-auto grid w-full max-w-xs grid-cols-2 overflow-hidden rounded-xl border border-[#1a2330]/20">
+                  <button
+                    type="button"
+                    aria-pressed={!raisesOpen}
+                    className={
+                      raisesOpen
+                        ? "min-h-12 bg-[#f3f0e8] px-3 text-base text-[#1a2330]"
+                        : "min-h-12 bg-[#1a2330] px-3 text-base font-medium text-white"
+                    }
+                    onClick={() => {
+                      setRaisesOpen(false);
+                      if ((s.paySteps ?? []).length === 0) return;
+                      updateIncome(s.id, { paySteps: [] });
+                    }}
+                  >
+                    No
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={raisesOpen}
+                    className={
+                      raisesOpen
+                        ? "min-h-12 bg-[#3a8a58] px-3 text-base font-medium text-white"
+                        : "min-h-12 border-l border-[#1a2330]/20 bg-[#f3f0e8] px-3 text-base text-[#1a2330]"
+                    }
+                    onClick={() => setRaisesOpen(true)}
+                  >
+                    Yes
+                  </button>
+                </div>
+                {raisesOpen ? (
+                  <div className="flex flex-col gap-3">
+                    <p className="text-center text-base font-medium text-[#1a2330]">Pay Raise Steps</p>
+                    <p className="text-center text-sm leading-relaxed text-subtle">
+                      This paycheck can change. Amounts are today's dollars. A blank COLA uses the COLA on this paycheck.
+                    </p>
+                    {(s.paySteps ?? []).map((step) => (
+                      <div key={step.id} className="flex flex-col gap-3 rounded-lg border border-[#1a2330]/10 bg-white px-3 py-3">
+                        <p className="text-center text-sm font-medium text-[#1a2330]">
+                          {stepRange(step)} · {stepAmount(step)}
+                        </p>
+                        <div
+                          className="flex flex-col gap-3"
+                          onBlur={(e) => {
+                            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                            const current = usePlanStore.getState().plan.incomes.find((row) => row.id === s.id);
+                            const stored = current?.paySteps ?? [];
+                            const sorted = sortStoredSteps(stored);
+                            if (sorted.every((row, index) => row.id === stored[index]?.id)) return;
+                            updateIncome(s.id, paycheckFromSteps(plan, current ?? s, sorted));
+                          }}
+                        >
+                          <Field label="Start" className={ask}>
+                            <DateInput
+                              className="justify-center"
+                              value={step.startDate}
+                              onValue={(v) => {
+                                if (!v) return;
+                                const paySteps = (s.paySteps ?? []).map((row) =>
+                                  row.id === step.id ? { ...row, startDate: v } : row,
+                                );
+                                updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
+                              }}
+                            />
+                          </Field>
+                          <Field label="End" className={ask}>
+                            <DateInput
+                              className="justify-center"
+                              value={step.endDate}
+                              clearable
+                              onValue={(v) => {
+                                const paySteps = (s.paySteps ?? []).map((row) =>
+                                  row.id === step.id ? { ...row, endDate: v === "" ? null : v } : row,
+                                );
+                                updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
+                              }}
+                            />
+                          </Field>
+                        </div>
+                        <div className="flex justify-center">
+                          <PaycheckMoney
+                            compact
+                            monthly={step.monthlyAmount}
+                            payAmount={step.payAmount}
+                            cadence={step.payCadence}
+                            onChange={(next) => {
+                              const paySteps = (s.paySteps ?? []).map((row) =>
+                                row.id === step.id ? { ...row, ...next } : row,
+                              );
+                              updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
+                            }}
+                          />
+                        </div>
+                        <Field label="Step COLA % / yr" className={ask}>
+                          <TextInput
+                            type="number"
+                            step={0.1}
+                            value={step.colaPct == null ? "" : String(step.colaPct)}
+                            placeholder="Income COLA"
+                            className={control}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              const colaPct = raw === "" ? null : Number(raw);
+                              if (colaPct != null && !Number.isFinite(colaPct)) return;
+                              const paySteps = (s.paySteps ?? []).map((row) =>
+                                row.id === step.id ? { ...row, colaPct } : row,
+                              );
+                              updateIncome(s.id, { paySteps });
+                            }}
+                          />
+                        </Field>
+                        {step.colaPct != null ? (
+                          <button
+                            type="button"
+                            className="text-sm font-medium text-muted"
+                            onClick={() => {
+                              const paySteps = (s.paySteps ?? []).map((row) =>
+                                row.id === step.id ? { ...row, colaPct: null } : row,
+                              );
+                              updateIncome(s.id, { paySteps });
+                            }}
+                          >
+                            Clear step COLA
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="min-h-12 rounded-xl border border-negative/35 bg-negative/10 px-3 text-base font-medium text-negative hover:bg-negative/15"
+                          onClick={() => {
+                            const paySteps = (s.paySteps ?? []).filter((row) => row.id !== step.id);
+                            updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
+                          }}
+                        >
+                          Remove this raise
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="min-h-12 rounded-xl border border-[#1a2330]/15 bg-white px-3 text-base font-medium text-[#1a2330]"
+                      onClick={() => {
+                        const stored = s.paySteps ?? [];
+                        const usable = usablePaySteps(s);
+                        if (usable.length === 0) {
+                          const win = streamWindow(plan, s);
+                          const first: PayStep = {
+                            id: newId("pay"),
+                            startDate: win.start,
+                            endDate: win.end,
+                            monthlyAmount: s.monthlyAmount,
+                            payCadence: s.payCadence,
+                            payAmount: s.payAmount,
+                            colaPct: null,
+                          };
+                          updateIncome(s.id, paycheckFromSteps(plan, s, sortStoredSteps([...stored, first])));
+                          return;
+                        }
+                        const previous = usable[usable.length - 1];
+                        const startDate = monthsAhead(previous.startDate, 12);
+                        const oldEnd = previous.endDate;
+                        const nextEnd =
+                          oldEnd == null || monthKey(oldEnd) >= monthKey(startDate) ? oldEnd : null;
+                        const added: PayStep = {
+                          id: newId("pay"),
+                          startDate,
+                          endDate: nextEnd,
+                          monthlyAmount: previous.monthlyAmount,
+                          payCadence: previous.payCadence,
+                          payAmount: previous.payAmount,
+                          colaPct: previous.colaPct ?? null,
+                        };
+                        const closed = monthBefore(startDate);
+                        const paySteps = stored.map((row) =>
+                          row.id === previous.id ? { ...row, endDate: closed || row.endDate } : row,
+                        );
+                        paySteps.push(added);
+                        updateIncome(s.id, paycheckFromSteps(plan, s, sortStoredSteps(paySteps)));
+                      }}
+                    >
+                      Add a raise
+                    </button>
+                    {sharedMonthLines(steps).map((line) => (
+                      <p key={line} className="text-center text-sm leading-relaxed text-[#5c4a18]">
+                        {line}
+                      </p>
+                    ))}
+                    {gapMonth ? (
+                      <p className="text-center text-sm leading-relaxed text-[#5c4a18]">
+                        {shortDate(gapMonth)} pays $0.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             ) : null}
             {s.kind === "ss" ? (
               <>
@@ -737,170 +938,6 @@ function IncomeRow({
             <p className="text-center text-sm leading-relaxed text-subtle">
               COLA starts at the Family default. Type over it for this income only.
             </p>
-            {earned ? (
-              <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  aria-expanded={stepsOpen}
-                  className="min-h-12 rounded-xl border border-[#1a2330]/15 bg-white px-3 text-base font-medium text-[#1a2330]"
-                  onClick={() => setStepsOpen((open) => !open)}
-                >
-                  Pay steps
-                </button>
-                {stepsOpen ? (
-                  <div className="flex flex-col gap-3">
-                    <p className="text-center text-sm leading-relaxed text-subtle">
-                      This paycheck can change. Amounts are today's dollars. A blank COLA uses the COLA above.
-                    </p>
-                    {(s.paySteps ?? []).map((step) => (
-                      <div key={step.id} className="flex flex-col gap-3 rounded-lg border border-[#1a2330]/10 bg-white px-3 py-3">
-                        <p className="text-center text-sm font-medium text-[#1a2330]">
-                          {stepRange(step)} · {stepAmount(step)}
-                        </p>
-                        <div
-                          className="flex flex-col gap-3"
-                          onBlur={(e) => {
-                            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-                            const current = usePlanStore.getState().plan.incomes.find((row) => row.id === s.id);
-                            const stored = current?.paySteps ?? [];
-                            const sorted = sortStoredSteps(stored);
-                            if (sorted.every((row, index) => row.id === stored[index]?.id)) return;
-                            updateIncome(s.id, paycheckFromSteps(plan, current ?? s, sorted));
-                          }}
-                        >
-                          <Field label="Start" className={ask}>
-                            <DateInput
-                              className="justify-center"
-                              value={step.startDate}
-                              onValue={(v) => {
-                                if (!v) return;
-                                const paySteps = (s.paySteps ?? []).map((row) =>
-                                  row.id === step.id ? { ...row, startDate: v } : row,
-                                );
-                                updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
-                              }}
-                            />
-                          </Field>
-                          <Field label="End" className={ask}>
-                            <DateInput
-                              className="justify-center"
-                              value={step.endDate}
-                              clearable
-                              onValue={(v) => {
-                                const paySteps = (s.paySteps ?? []).map((row) =>
-                                  row.id === step.id ? { ...row, endDate: v === "" ? null : v } : row,
-                                );
-                                updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
-                              }}
-                            />
-                          </Field>
-                        </div>
-                        <div className="flex justify-center">
-                          <PaycheckMoney
-                            compact
-                            monthly={step.monthlyAmount}
-                            payAmount={step.payAmount}
-                            cadence={step.payCadence}
-                            onChange={(next) => {
-                              const paySteps = (s.paySteps ?? []).map((row) =>
-                                row.id === step.id ? { ...row, ...next } : row,
-                              );
-                              updateIncome(s.id, paycheckFromSteps(plan, s, paySteps));
-                            }}
-                          />
-                        </div>
-                        <Field label="Step COLA % / yr" className={ask}>
-                          <TextInput
-                            type="number"
-                            step={0.1}
-                            value={step.colaPct == null ? "" : String(step.colaPct)}
-                            placeholder="Income COLA"
-                            className={control}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              const colaPct = raw === "" ? null : Number(raw);
-                              if (colaPct != null && !Number.isFinite(colaPct)) return;
-                              const paySteps = (s.paySteps ?? []).map((row) =>
-                                row.id === step.id ? { ...row, colaPct } : row,
-                              );
-                              updateIncome(s.id, { paySteps });
-                            }}
-                          />
-                        </Field>
-                        {step.colaPct != null ? (
-                          <button
-                            type="button"
-                            className="text-sm font-medium text-muted"
-                            onClick={() => {
-                              const paySteps = (s.paySteps ?? []).map((row) =>
-                                row.id === step.id ? { ...row, colaPct: null } : row,
-                              );
-                              updateIncome(s.id, { paySteps });
-                            }}
-                          >
-                            Clear step COLA
-                          </button>
-                        ) : null}
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      className="min-h-12 rounded-xl border border-[#1a2330]/15 bg-white px-3 text-base font-medium text-[#1a2330]"
-                      onClick={() => {
-                        const stored = s.paySteps ?? [];
-                        const usable = usablePaySteps(s);
-                        if (usable.length === 0) {
-                          const win = streamWindow(plan, s);
-                          const first: PayStep = {
-                            id: newId("pay"),
-                            startDate: win.start,
-                            endDate: win.end,
-                            monthlyAmount: s.monthlyAmount,
-                            payCadence: s.payCadence,
-                            payAmount: s.payAmount,
-                            colaPct: null,
-                          };
-                          updateIncome(s.id, paycheckFromSteps(plan, s, sortStoredSteps([...stored, first])));
-                          return;
-                        }
-                        const previous = usable[usable.length - 1];
-                        const startDate = monthsAhead(previous.startDate, 12);
-                        const oldEnd = previous.endDate;
-                        const nextEnd =
-                          oldEnd == null || monthKey(oldEnd) >= monthKey(startDate) ? oldEnd : null;
-                        const added: PayStep = {
-                          id: newId("pay"),
-                          startDate,
-                          endDate: nextEnd,
-                          monthlyAmount: previous.monthlyAmount,
-                          payCadence: previous.payCadence,
-                          payAmount: previous.payAmount,
-                          colaPct: previous.colaPct ?? null,
-                        };
-                        const closed = monthBefore(startDate);
-                        const paySteps = stored.map((row) =>
-                          row.id === previous.id ? { ...row, endDate: closed || row.endDate } : row,
-                        );
-                        paySteps.push(added);
-                        updateIncome(s.id, paycheckFromSteps(plan, s, sortStoredSteps(paySteps)));
-                      }}
-                    >
-                      Add a raise
-                    </button>
-                    {sharedMonthLines(steps).map((line) => (
-                      <p key={line} className="text-center text-sm leading-relaxed text-[#5c4a18]">
-                        {line}
-                      </p>
-                    ))}
-                    {gapMonth ? (
-                      <p className="text-center text-sm leading-relaxed text-[#5c4a18]">
-                        {shortDate(gapMonth)} pays $0.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             {monthAfterPrevious && s.kind !== "ss" ? (
               <label className="flex items-center justify-center gap-2 text-center text-sm text-[#1a2330]">
                 <input
