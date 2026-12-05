@@ -1027,54 +1027,41 @@ export function PlanSurvival({
     <div className={cn(card, showPaths && "flex h-full min-h-0 flex-1 flex-col")}>
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
-      <div className="@container/flank mt-3 w-full">
-        <div className="flex w-full flex-col gap-2 @min-[32rem]/flank:grid @min-[32rem]/flank:grid-cols-[minmax(0,1fr)_14.4rem_minmax(0,1fr)] @min-[32rem]/flank:items-start">
-          {plan ? (
-            <div className="order-2 min-w-0 self-start @min-[32rem]/flank:order-1">
-              {view.score ? (
-                <FuturesCard
-                  className={flankCard}
-                  score={view.score.score}
-                  longevityAge={longevityAge}
-                  runOutAge={view.score.runOutAge}
-                  failed={view.score.paths - view.score.survived}
-                />
-              ) : (
-                <CountPlaceholder label="Mach Forward (Future Potential)" note={FORWARD_NOTE} className={flankCard} />
-              )}
-            </div>
-          ) : null}
-          <div className="order-1 @min-[32rem]/flank:order-2">
-            <div className="flex items-start gap-2 @min-[32rem]/flank:block">
-              <div className="mx-auto w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0 @min-[32rem]/flank:mx-0">
-                <SurvivalChance
-                  percent={view.score ? view.score.score : null}
-                  survived={view.score ? view.score.survived : null}
-                  paths={view.score ? view.score.paths : null}
-                />
-              </div>
-              {view.score ? (
-                <div className="min-w-0 flex-1 @min-[32rem]/flank:hidden">
-                  <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
-                </div>
-              ) : null}
-            </div>
+      <div className="mt-3 flex w-full flex-col gap-2">
+        <div className="flex items-start gap-2">
+          <div className="w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0">
+            <SurvivalChance
+              percent={view.score ? view.score.score : null}
+              survived={view.score ? view.score.survived : null}
+              paths={view.score ? view.score.paths : null}
+            />
           </div>
-          {plan ? (
-            <div className="order-3 flex min-w-0 flex-col gap-2 self-start">
-              {view.score ? (
-                <div className="hidden min-w-0 @min-[32rem]/flank:block">
-                  <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
-                </div>
-              ) : null}
-              {view.score ? (
-                <HistoricalStretches className={flankCard} plan={plan} />
-              ) : (
-                <CountPlaceholder label="Mach Rewind (Past Estimations)" note={BACK_NOTE} className={flankCard} />
-              )}
+          {view.score ? (
+            <div className="min-w-0 flex-1">
+              <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
             </div>
           ) : null}
         </div>
+        {plan ? (
+          view.score ? (
+            <FuturesCard
+              className={flankCard}
+              score={view.score.score}
+              longevityAge={longevityAge}
+              runOutAge={view.score.runOutAge}
+              failed={view.score.paths - view.score.survived}
+            />
+          ) : (
+            <CountPlaceholder label="Mach Forward (Future Potential)" note={FORWARD_NOTE} className={flankCard} />
+          )
+        ) : null}
+        {plan ? (
+          view.score ? (
+            <HistoricalStretches className={flankCard} plan={plan} />
+          ) : (
+            <CountPlaceholder label="Mach Rewind (Past Estimations)" note={BACK_NOTE} className={flankCard} />
+          )
+        ) : null}
       </div>
       <BoydQuote quotes={quotes} pulse={checking} progress={checking ? view.progress : 0} />
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
