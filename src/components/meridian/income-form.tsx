@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   DateInput,
+  MonthInput,
   Field,
   NumberInput,
   MonthYearMoney,
@@ -673,7 +674,7 @@ function IncomeRow({
             {!earned || choice !== "unset" ? (
               <>
             <Field label="Start" className={ask}>
-              <DateInput
+              <MonthInput
                       className="justify-center"
                 value={s.startDate}
                 onValue={(v) =>
@@ -690,7 +691,7 @@ function IncomeRow({
               label={blankEndLabel(plan.primary.birthDate, plan.assumptions.projectionEndAge)}
               className={ask}
             >
-              <DateInput
+              <MonthInput
                       className="justify-center"
                 value={s.endDate}
                 clearable
@@ -776,7 +777,7 @@ function IncomeRow({
                           }}
                         >
                           <Field label="Start" className={ask}>
-                            <DateInput
+                            <MonthInput
                               className="justify-center"
                               value={step.startDate}
                               onValue={(v) => {
@@ -789,7 +790,7 @@ function IncomeRow({
                             />
                           </Field>
                           <Field label="End" className={ask}>
-                            <DateInput
+                            <MonthInput
                               className="justify-center"
                               value={step.endDate}
                               clearable
