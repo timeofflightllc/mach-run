@@ -18,12 +18,16 @@ import { usd } from "@/lib/plan/format";
 import { vaPayTodayDollars } from "@/lib/plan/va";
 import { streamWindow } from "@/lib/plan/engine";
 import { usablePaySteps, stepsAfterPaycheckEnd, nextSequentialRaise } from "@/lib/plan/pay-steps";
+import { sharedMonthLines } from "@/lib/plan/pay-step-lines";
 import { paycheckToFollow } from "@/lib/plan/prior-paycheck";
 import { VaKids } from "@/components/meridian/va-kids";
 import { AdvisoryNote, useOpenAdvisories } from "@/components/meridian/advisory-note";
 import type { Advisory } from "@/lib/plan/advisories";
 import { ConfirmRemove, ConfirmChoice } from "@/components/meridian/confirm-remove";
 import { UpgradeNudge } from "@/components/meridian/upgrade-nudge";
+import { incomeKindPatch } from "@/lib/plan/income-kind";
+import { blankIncomeDraft, commitDraft, draftFromIncome, type IncomeDraft } from "@/lib/plan/income-draft";
+import { IncomeDraftSheet } from "@/components/meridian/income-draft-sheet";
 import { snapMobileStepTop } from "@/components/meridian/snap-mobile-top";
 import { usePlannerCopy } from "@/components/meridian/use-planner-copy";
 import { atIncomeCap, useEntitlement } from "@/lib/billing/use-entitlement";
@@ -155,34 +159,10 @@ function paycheckFromSteps(paySteps: PayStep[]): Partial<IncomeStream> {
   return { paySteps };
 }
 
-function laterStep(a: PayStep, b: PayStep): PayStep {
-  const byStart = monthKey(a.startDate).localeCompare(monthKey(b.startDate));
-  if (byStart !== 0) return byStart > 0 ? a : b;
-  return a.id >= b.id ? a : b;
-}
-
-function stepsShareMonth(a: PayStep, b: PayStep): boolean {
-  const aEnd = a.endDate ? monthKey(a.endDate) : "9999-12";
-  const bEnd = b.endDate ? monthKey(b.endDate) : "9999-12";
-  return monthKey(a.startDate) <= bEnd && monthKey(b.startDate) <= aEnd;
-}
-
-function sharedMonthLines(steps: PayStep[]): string[] {
-  const lines: string[] = [];
-  for (let i = 0; i < steps.length; i++) {
-    for (let j = i + 1; j < steps.length; j++) {
-      if (!stepsShareMonth(steps[i], steps[j])) continue;
-      const later = laterStep(steps[i], steps[j]);
-      const line = `${stepRange(later)} is the step that pays in a shared month.`;
-      if (!lines.includes(line)) lines.push(line);
-    }
-  }
-  return lines;
-}
-
 export function IncomeForm() {
   const plan = usePlanStore((s) => s.plan);
   const addIncome = usePlanStore((s) => s.addIncome);
+  const updateIncome = usePlanStore((s) => s.updateIncome);
   const removeIncome = usePlanStore((s) => s.removeIncome);
   const ent = useEntitlement();
   const capped = atIncomeCap(plan.incomes.length, ent);
@@ -191,6 +171,7 @@ export function IncomeForm() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<string | null>(null);
   const [ssOffer, setSsOffer] = useState<IncomeStream[] | null>(null);
+  const [adding, setAdding] = useState<{ draft: IncomeDraft; existing: boolean } | null>(null);
   const [frozen, setFrozen] = useState<string[] | null>(null);
   const sortTimer = useRef<number | null>(null);
   const freshIds = useRef(new Set<string>());
@@ -289,8 +270,18 @@ export function IncomeForm() {
                 open={openId === stream.id}
                 advisory={advisories.find((row) => row.cardId === `card-income-${stream.id}`)}
                 onEdit={() => {
-                  holdOrder();
-                  setOpenId(stream.id);
+                  if (stream.kind === "va" || stream.kind === "ss") {
+                    holdOrder();
+                    setOpenId(stream.id);
+                    return;
+                  }
+                  const draft = draftFromIncome(stream);
+                  if (!draft) {
+                    holdOrder();
+                    setOpenId(stream.id);
+                    return;
+                  }
+                  setAdding({ draft, existing: true });
                 }}
                 onSave={() => {
                   setOpenId(null);
@@ -311,22 +302,8 @@ export function IncomeForm() {
             type="button"
             className="min-h-12 rounded-xl bg-[#f3f0e8] px-3 text-base text-[#1a2330] hover:bg-[#e7e2d8]"
             onClick={() => {
-              const id = newId("inc");
-              freshIds.current.add(id);
-              const base = frozen ?? sortedIncomes(plan, plan.incomes).map((stream) => stream.id);
-              setFrozen([...base, id]);
-              addIncome({
-                id,
-                name: "",
-                kind: "salary",
-                monthlyAmount: 0,
-                startDate: plan.assumptions.asOfDate,
-                endDate: null,
-                colaPct: null,
-                taxTreatment: "ordinary",
-                person: "household",
-              });
-              setOpenId(id);
+              if (capped) return;
+              setAdding({ draft: blankIncomeDraft(plan.assumptions.asOfDate, newId("inc")), existing: false });
             }}
           >
             Add income
@@ -347,6 +324,58 @@ export function IncomeForm() {
               releaseOrder();
             }
             setPendingRemove(null);
+          }}
+        />
+      ) : null}
+      {adding ? (
+        <IncomeDraftSheet
+          draft={adding.draft}
+          plan={plan}
+          onDraft={(draft) => setAdding({ draft, existing: adding.existing })}
+          onCancel={() => setAdding(null)}
+          onSave={(next) => {
+            const saved = commitDraft(next);
+            const existing = adding.existing;
+            setAdding(null);
+            if (!saved) return;
+            if (existing) {
+              updateIncome(saved.id, saved);
+              return;
+            }
+            freshIds.current.add(saved.id);
+            addIncome(saved);
+            offerSocialSecurity(saved);
+          }}
+          onChooseVaOrSs={(kind) => {
+            const existing = adding.existing;
+            const id = adding.draft.income.id;
+            setAdding(null);
+            if (existing) {
+              const current = plan.incomes.find((row) => row.id === id);
+              if (!current) return;
+              updateIncome(id, incomeKindPatch(plan, current, kind));
+              holdOrder();
+              setOpenId(id);
+              return;
+            }
+            const nextId = newId("inc");
+            freshIds.current.add(nextId);
+            const base = frozen ?? sortedIncomes(plan, plan.incomes).map((stream) => stream.id);
+            setFrozen([...base, nextId]);
+            const created: IncomeStream = {
+              id: nextId,
+              name: "",
+              kind: "salary",
+              monthlyAmount: 0,
+              startDate: plan.assumptions.asOfDate,
+              endDate: null,
+              colaPct: null,
+              taxTreatment: "ordinary",
+              person: "household",
+            };
+            addIncome(created);
+            updateIncome(nextId, incomeKindPatch(plan, created, kind));
+            setOpenId(nextId);
           }}
         />
       ) : null}
@@ -460,38 +489,7 @@ function IncomeRow({
   }, [s.kind, s.taxTreatment, s.id, updateIncome]);
 
   function setKind(kind: IncomeKind) {
-    if (kind === "ss") {
-      const others = plan.incomes.filter((row) => row.id !== s.id && row.kind === "ss");
-      const primaryTaken = others.some((row) => row.person === "primary");
-      const spouseTaken = others.some((row) => row.person === "spouse");
-      const nextPerson: "primary" | "spouse" | "other" =
-        others.length >= 2
-          ? "other"
-          : primaryTaken && !spouseTaken
-            ? "spouse"
-            : "primary";
-      const nextBirth =
-        nextPerson === "other"
-          ? s.ssBirthDate ?? ""
-          : nextPerson === "spouse"
-            ? plan.spouse.birthDate
-            : plan.primary.birthDate;
-      const window = ssScheduleDates(nextBirth, s.ssClaimAge ?? 67, endAge);
-      updateIncome(s.id, {
-        kind,
-        person: nextPerson,
-        taxTreatment: "ss",
-        ssClaimAge: s.ssClaimAge ?? 67,
-        startDayAfterPrevious: false,
-        startAfterIncomeId: undefined,
-        ...(window ?? {}),
-      });
-      return;
-    }
-    updateIncome(s.id, {
-      kind,
-      ...(kind === "va" ? { taxTreatment: "tax_free" as TaxTreatment } : {}),
-    });
+    updateIncome(s.id, incomeKindPatch(plan, s, kind));
   }
 
   function setPerson(next: "primary" | "spouse" | "other") {
