@@ -16,7 +16,7 @@ import { blankEndLabel, dateAtAge, iso, monthAfter, monthStart, projectionEndMon
 import { usd } from "@/lib/plan/format";
 import { vaPayTodayDollars } from "@/lib/plan/va";
 import { streamWindow } from "@/lib/plan/engine";
-import { usablePaySteps } from "@/lib/plan/pay-steps";
+import { usablePaySteps, stepsAfterPaycheckEnd } from "@/lib/plan/pay-steps";
 import { paycheckToFollow } from "@/lib/plan/prior-paycheck";
 import { VaKids } from "@/components/meridian/va-kids";
 import { AdvisoryNote, useOpenAdvisories } from "@/components/meridian/advisory-note";
@@ -701,12 +701,17 @@ function IncomeRow({
                       className="justify-center"
                 value={s.endDate}
                 clearable
-                onValue={(v) =>
+                onValue={(v) => {
+                  const endDate = v === "" ? null : v;
+                  const paySteps = earned
+                    ? stepsAfterPaycheckEnd(s.paySteps, s.endDate, endDate)
+                    : s.paySteps;
                   updateIncome(s.id, {
-                    endDate: v === "" ? null : v,
+                    endDate,
+                    ...(paySteps && paySteps !== s.paySteps ? { paySteps } : {}),
                     ...(s.kind === "ss" && s.ssEstimated ? { ssEstimated: false } : {}),
-                  })
-                }
+                  });
+                }}
               />
             </Field>
             <Field label="Tax" className={ask}>

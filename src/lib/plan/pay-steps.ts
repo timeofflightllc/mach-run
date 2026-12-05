@@ -42,3 +42,34 @@ export function usablePaySteps(stream: Pick<IncomeStream, "kind" | "paySteps">):
   }
   return usable.sort(byStartThenId);
 }
+
+/**
+ * The raise that follows the paycheck end.
+ * A new paycheck end moves that raise's start to the same date.
+ * A blank end moves nothing. Other raises stay put.
+ * Returns the same list when nothing changes.
+ */
+export function stepsAfterPaycheckEnd(
+  steps: PayStep[] | undefined,
+  previousEnd: string | null | undefined,
+  nextEnd: string | null,
+): PayStep[] | undefined {
+  if (!nextEnd || !validIso(nextEnd)) return steps;
+  if (!Array.isArray(steps) || steps.length === 0) return steps;
+  const dated = steps.filter((step) => validIso(step.startDate));
+  if (dated.length === 0) return steps;
+  const previousMonth = previousEnd && validIso(previousEnd) ? yearMonth(previousEnd) : "";
+  const sorted = dated.slice().sort(byStartThenId);
+  const linked = previousMonth
+    ? sorted.find((step) => yearMonth(step.startDate) === previousMonth)
+    : undefined;
+  const target = linked ?? sorted[0];
+  const nextMonth = yearMonth(nextEnd);
+  const endIsBefore =
+    target.endDate != null && validIso(target.endDate) && yearMonth(target.endDate) < nextMonth;
+  const nextStepEnd = endIsBefore ? null : target.endDate;
+  if (target.startDate === nextEnd && target.endDate === nextStepEnd) return steps;
+  return steps.map((step) =>
+    step.id === target.id ? { ...step, startDate: nextEnd, endDate: nextStepEnd ?? null } : step,
+  );
+}

@@ -4,7 +4,7 @@ import { createDefaultPlan, ensurePlan } from "./defaults.ts";
 import { simulate, streamNominalAt, streamWindow } from "./engine.ts";
 import { monthStart } from "./dates.ts";
 import { economicHash } from "./monte-carlo-run.ts";
-import { usablePaySteps } from "./pay-steps.ts";
+import { usablePaySteps, stepsAfterPaycheckEnd } from "./pay-steps.ts";
 import type { IncomeStream, PayStep, Plan, SimResult } from "./types.ts";
 
 function salary(steps?: IncomeStream["paySteps"]): IncomeStream {
@@ -36,6 +36,34 @@ function planWith(income: IncomeStream) {
   plan.incomes = [income];
   return plan;
 }
+
+test("a paycheck end moves the raise that follows it, and no other raise", () => {
+  const first = step({ id: "first", monthlyAmount: 1000, startDate: "2027-12-01", endDate: null });
+  const later = step({ id: "later", monthlyAmount: 2000, startDate: "2030-06-01", endDate: "2034-01-01" });
+  const moved = stepsAfterPaycheckEnd([first, later], null, "2031-01-01");
+  assert.equal(moved?.[0].startDate, "2031-01-01");
+  assert.equal(moved?.[1].startDate, "2030-06-01");
+  assert.equal(moved?.[1].endDate, "2034-01-01");
+
+  const again = stepsAfterPaycheckEnd(moved, "2031-01-01", "2033-06-01");
+  assert.equal(again?.[0].id, "first");
+  assert.equal(again?.[0].startDate, "2033-06-01");
+  assert.equal(again?.[1].startDate, "2030-06-01");
+});
+
+test("clearing the paycheck end leaves raise starts alone", () => {
+  const raise = step({ id: "first", monthlyAmount: 1000, startDate: "2027-12-01", endDate: null });
+  const same = stepsAfterPaycheckEnd([raise], "2031-01-01", null);
+  assert.equal(same?.[0].startDate, "2027-12-01");
+});
+
+test("a raise end that would fall before the new start is cleared so the raise still pays", () => {
+  const raise = step({ id: "first", monthlyAmount: 1000, startDate: "2027-12-01", endDate: "2029-01-01" });
+  const moved = stepsAfterPaycheckEnd([raise], "2028-01-01", "2031-01-01");
+  assert.equal(moved?.[0].startDate, "2031-01-01");
+  assert.equal(moved?.[0].endDate, null);
+  assert.equal(usablePaySteps({ kind: "salary", paySteps: moved }).length, 1);
+});
 
 test("missing, empty, and unusable pay steps hash the same", () => {
   const bare = planWith(salary());
