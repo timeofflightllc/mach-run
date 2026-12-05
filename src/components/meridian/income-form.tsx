@@ -16,7 +16,7 @@ import { blankEndLabel, dateAtAge, iso, monthAfter, monthEnd, monthStart, projec
 import { usd } from "@/lib/plan/format";
 import { vaPayTodayDollars } from "@/lib/plan/va";
 import { streamWindow } from "@/lib/plan/engine";
-import { usablePaySteps, stepsAfterPaycheckEnd, newRaiseStartDate } from "@/lib/plan/pay-steps";
+import { usablePaySteps, stepsAfterPaycheckEnd, nextSequentialRaise } from "@/lib/plan/pay-steps";
 import { paycheckToFollow } from "@/lib/plan/prior-paycheck";
 import { VaKids } from "@/components/meridian/va-kids";
 import { AdvisoryNote, useOpenAdvisories } from "@/components/meridian/advisory-note";
@@ -148,16 +148,6 @@ function sortStoredSteps(steps: PayStep[]): PayStep[] {
     if (byStart !== 0) return byStart;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
-}
-
-function monthsAhead(start: string, count: number): string {
-  let cursor = start;
-  for (let i = 0; i < count; i++) {
-    const next = monthAfter(cursor);
-    if (!next) return cursor;
-    cursor = next;
-  }
-  return cursor;
 }
 
 function paycheckFromSteps(paySteps: PayStep[]): Partial<IncomeStream> {
@@ -805,7 +795,7 @@ function IncomeRow({
                               clearable
                               onValue={(v) => {
                                 const paySteps = (s.paySteps ?? []).map((row) =>
-                                  row.id === step.id ? { ...row, endDate: v === "" ? null : v } : row,
+                                  row.id === step.id ? { ...row, endDate: v === "" ? null : monthEnd(v) } : row,
                                 );
                                 updateIncome(s.id, paycheckFromSteps(paySteps));
                               }}
@@ -875,24 +865,18 @@ function IncomeRow({
                       className="min-h-12 rounded-xl border border-[#1a2330]/15 bg-white px-3 text-base font-medium text-[#1a2330]"
                       onClick={() => {
                         const current = usePlanStore.getState().plan.incomes.find((row) => row.id === s.id) ?? s;
-                        const stored = current.paySteps ?? [];
-                        const usable = usablePaySteps(current);
                         const careerStart = streamWindow(plan, current).start;
-                        const lastStart = usable.length > 0 ? usable[usable.length - 1].startDate : careerStart;
-                        const fromCareer = monthsAhead(careerStart, 12);
-                        const fromLast = monthsAhead(lastStart, 12);
-                        const fallback = monthKey(fromLast) > monthKey(fromCareer) ? fromLast : fromCareer;
-                        const startDate = newRaiseStartDate(careerStart, current.endDate, usable.length, fallback);
+                        const placed = nextSequentialRaise(current.paySteps, careerStart, current.endDate);
                         const added: PayStep = {
                           id: newId("pay"),
-                          startDate,
+                          startDate: placed.startDate,
                           endDate: null,
                           monthlyAmount: current.monthlyAmount,
                           payCadence: current.payCadence,
                           payAmount: current.payAmount,
                           colaPct: null,
                         };
-                        updateIncome(current.id, paycheckFromSteps(sortStoredSteps([...stored, added])));
+                        updateIncome(current.id, paycheckFromSteps(sortStoredSteps([...placed.steps, added])));
                       }}
                     >
                       Add a raise

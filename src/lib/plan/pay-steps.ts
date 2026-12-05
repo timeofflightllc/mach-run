@@ -1,4 +1,4 @@
-import { monthAfter, validIso, yearMonth } from "./dates.ts";
+import { monthAfter, monthBefore, monthEnd, validIso, yearMonth } from "./dates.ts";
 import type { IncomeStream, PayStep } from "./types.ts";
 
 function earnedPay(kind: IncomeStream["kind"]): boolean {
@@ -80,7 +80,7 @@ export function stepsAfterPaycheckEnd(
 /**
  * Where a newly added raise starts.
  * The first one starts the month after the paycheck end, when that end is already typed.
- * A later raise keeps the date the form already worked out.
+ * Later raises are placed by nextSequentialRaise. They do not use this date.
  * An end that falls before the paycheck starts is ignored.
  */
 export function newRaiseStartDate(
@@ -95,4 +95,45 @@ export function newRaiseStartDate(
   if (!follow) return fallbackStart;
   if (validIso(careerStart) && yearMonth(follow) < yearMonth(careerStart)) return fallbackStart;
   return follow;
+}
+
+function monthsAhead(start: string, count: number): string {
+  let cursor = start;
+  for (let i = 0; i < count; i++) {
+    const next = monthAfter(cursor);
+    if (!next) return cursor;
+    cursor = next;
+  }
+  return cursor;
+}
+
+/**
+ * The next raise in line, for as many raises as the job has.
+ * It starts the month after the latest raise ends.
+ * An open latest raise is closed twelve months after it starts, so the two do not share a month.
+ * The first raise still follows the paycheck end.
+ */
+export function nextSequentialRaise(
+  steps: PayStep[] | undefined,
+  careerStart: string,
+  paycheckEnd: string | null | undefined,
+): { steps: PayStep[]; startDate: string } {
+  const stored = Array.isArray(steps) ? steps : [];
+  const usable = stored.filter(stepUsable).sort(byStartThenId);
+  if (usable.length === 0) {
+    return {
+      steps: stored,
+      startDate: newRaiseStartDate(careerStart, paycheckEnd, 0, monthsAhead(careerStart, 12)),
+    };
+  }
+  const last = usable[usable.length - 1];
+  if (last.endDate && validIso(last.endDate)) {
+    return { steps: stored, startDate: monthAfter(last.endDate) || monthsAhead(last.startDate, 12) };
+  }
+  const startDate = monthsAhead(last.startDate, 12);
+  const closed = monthEnd(monthBefore(startDate));
+  return {
+    startDate,
+    steps: stored.map((row) => (row.id === last.id ? { ...row, endDate: closed || row.endDate } : row)),
+  };
 }

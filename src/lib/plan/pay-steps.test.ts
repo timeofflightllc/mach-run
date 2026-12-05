@@ -4,7 +4,7 @@ import { createDefaultPlan, ensurePlan } from "./defaults.ts";
 import { simulate, streamNominalAt, streamWindow } from "./engine.ts";
 import { monthStart } from "./dates.ts";
 import { economicHash } from "./monte-carlo-run.ts";
-import { usablePaySteps, stepsAfterPaycheckEnd, newRaiseStartDate } from "./pay-steps.ts";
+import { usablePaySteps, stepsAfterPaycheckEnd, newRaiseStartDate, nextSequentialRaise } from "./pay-steps.ts";
 import type { IncomeStream, PayStep, Plan, SimResult } from "./types.ts";
 
 function salary(steps?: IncomeStream["paySteps"]): IncomeStream {
@@ -63,6 +63,22 @@ test("a raise that still starts in the old end month moves to the month after th
   const raise = step({ id: "first", monthlyAmount: 1000, startDate: "2029-03-01", endDate: null });
   const moved = stepsAfterPaycheckEnd([raise], "2029-03-01", "2029-03-31");
   assert.equal(moved?.[0].startDate, "2029-04-01");
+});
+
+test("each added raise starts the month after the previous raise ends", () => {
+  const first = step({ id: "o3", monthlyAmount: 8000, startDate: "2029-04-01", endDate: "2035-01-01" });
+  const second = nextSequentialRaise([first], "2026-12-01", "2029-03-31");
+  assert.equal(second.startDate, "2035-02-01");
+  assert.equal(second.steps[0].endDate, "2035-01-01");
+
+  const placed = step({ id: "o4", monthlyAmount: 10000, startDate: second.startDate, endDate: "2038-06-01" });
+  const third = nextSequentialRaise([first, placed], "2026-12-01", "2029-03-31");
+  assert.equal(third.startDate, "2038-07-01");
+
+  const open = step({ id: "open", monthlyAmount: 8000, startDate: "2029-04-01", endDate: null });
+  const closed = nextSequentialRaise([open], "2026-12-01", "2029-03-31");
+  assert.equal(closed.startDate, "2030-04-01");
+  assert.equal(closed.steps[0].endDate, "2030-03-31");
 });
 
 test("clearing the paycheck end leaves raise starts alone", () => {
