@@ -171,6 +171,7 @@ export function RunFacts({
 
 const countCard =
   "w-full min-w-0 @min-[42rem]/pair:h-[14.5rem] @min-[42rem]/pair:flex-1 @min-[42rem]/pair:overflow-hidden";
+const flankCard = "h-full min-h-0 w-full min-w-0 flex-1";
 
 function CountPlaceholder({ label, note, className }: { label: string; note: string; className?: string }) {
   return (
@@ -399,7 +400,7 @@ function SurvivalChance({
           {BAND_NOTES[bandTip.tone]}
         </span>
       ) : null}
-      <p className="-mt-4 max-w-[14.4rem] text-center text-[11px] font-bold uppercase not-italic leading-snug tracking-[0.12em] text-slate-900 md:max-w-none md:text-sm">
+      <p className="-mt-4 max-w-full text-center text-[11px] font-bold uppercase not-italic leading-snug tracking-[0.12em] text-slate-900">
         Probability of
         <br />
         <span className="whitespace-nowrap">Mission Success</span>
@@ -410,7 +411,7 @@ function SurvivalChance({
         </p>
       ) : null}
       {value != null ? (
-        <p className="mt-1.5 text-center font-display text-2xl font-black leading-tight tracking-tight text-black md:text-4xl">
+        <p className="mt-1.5 max-w-full text-balance text-center font-display text-2xl font-black leading-tight tracking-tight text-black">
           {likelihood(value).words} {likelihood(value).mark}
         </p>
       ) : null}
@@ -1017,35 +1018,40 @@ export function PlanSurvival({
     <div className={cn(card, showPaths && "flex h-full min-h-0 flex-1 flex-col")}>
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
-      <div className="mt-3 flex flex-col items-center gap-4">
-        <SurvivalChance
-          percent={view.score ? view.score.score : null}
-          survived={view.score ? view.score.survived : null}
-          paths={view.score ? view.score.paths : null}
-        />
-        {plan ? (
-          <div className="@container/pair w-full min-w-0">
-            <div className="flex w-full min-w-0 flex-col items-stretch gap-2 @min-[40rem]/pair:flex-row">
-            {view.score ? (
-              <>
+      <div className="@container/flank mt-3 w-full">
+        <div className="flex w-full flex-col items-stretch gap-2 @min-[34rem]/flank:flex-row">
+          {plan ? (
+            <div className="order-2 flex min-w-0 flex-1 @min-[34rem]/flank:order-1">
+              {view.score ? (
                 <FuturesCard
-                  className={countCard}
+                  className={flankCard}
                   score={view.score.score}
                   longevityAge={longevityAge}
                   runOutAge={view.score.runOutAge}
                   failed={view.score.paths - view.score.survived}
                 />
-                <HistoricalStretches className={countCard} plan={plan} />
-              </>
-            ) : (
-              <>
-                <CountPlaceholder label="Mach Forward (Future Potential)" note={FORWARD_NOTE} className={countCard} />
-                <CountPlaceholder label="Mach Rewind (Past Estimations)" note={BACK_NOTE} className={countCard} />
-              </>
-            )}
+              ) : (
+                <CountPlaceholder label="Mach Forward (Future Potential)" note={FORWARD_NOTE} className={flankCard} />
+              )}
             </div>
+          ) : null}
+          <div className="order-1 mx-auto w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0 @min-[34rem]/flank:order-2 @min-[34rem]/flank:mx-0">
+            <SurvivalChance
+              percent={view.score ? view.score.score : null}
+              survived={view.score ? view.score.survived : null}
+              paths={view.score ? view.score.paths : null}
+            />
           </div>
-        ) : null}
+          {plan ? (
+            <div className="order-3 flex min-w-0 flex-1">
+              {view.score ? (
+                <HistoricalStretches className={flankCard} plan={plan} />
+              ) : (
+                <CountPlaceholder label="Mach Rewind (Past Estimations)" note={BACK_NOTE} className={flankCard} />
+              )}
+            </div>
+          ) : null}
+        </div>
       </div>
       <BoydQuote quotes={quotes} pulse={checking} progress={checking ? view.progress : 0} />
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
