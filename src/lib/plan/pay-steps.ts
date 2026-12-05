@@ -73,3 +73,21 @@ export function stepsAfterPaycheckEnd(
     step.id === target.id ? { ...step, startDate: nextEnd, endDate: nextStepEnd ?? null } : step,
   );
 }
+
+/**
+ * Where a newly added raise starts.
+ * The first one starts on the paycheck end when that end is already typed.
+ * A later raise keeps the date the form already worked out.
+ * An end before the paycheck starts is ignored.
+ */
+export function newRaiseStartDate(
+  careerStart: string,
+  paycheckEnd: string | null | undefined,
+  raiseCount: number,
+  fallbackStart: string,
+): string {
+  if (raiseCount > 0) return fallbackStart;
+  if (!paycheckEnd || !validIso(paycheckEnd)) return fallbackStart;
+  if (validIso(careerStart) && yearMonth(paycheckEnd) < yearMonth(careerStart)) return fallbackStart;
+  return paycheckEnd;
+}

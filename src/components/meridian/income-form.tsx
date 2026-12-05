@@ -16,7 +16,7 @@ import { blankEndLabel, dateAtAge, iso, monthAfter, monthStart, projectionEndMon
 import { usd } from "@/lib/plan/format";
 import { vaPayTodayDollars } from "@/lib/plan/va";
 import { streamWindow } from "@/lib/plan/engine";
-import { usablePaySteps, stepsAfterPaycheckEnd } from "@/lib/plan/pay-steps";
+import { usablePaySteps, stepsAfterPaycheckEnd, newRaiseStartDate } from "@/lib/plan/pay-steps";
 import { paycheckToFollow } from "@/lib/plan/prior-paycheck";
 import { VaKids } from "@/components/meridian/va-kids";
 import { AdvisoryNote, useOpenAdvisories } from "@/components/meridian/advisory-note";
@@ -874,23 +874,25 @@ function IncomeRow({
                       type="button"
                       className="min-h-12 rounded-xl border border-[#1a2330]/15 bg-white px-3 text-base font-medium text-[#1a2330]"
                       onClick={() => {
-                        const stored = s.paySteps ?? [];
-                        const usable = usablePaySteps(s);
-                        const careerStart = streamWindow(plan, s).start;
+                        const current = usePlanStore.getState().plan.incomes.find((row) => row.id === s.id) ?? s;
+                        const stored = current.paySteps ?? [];
+                        const usable = usablePaySteps(current);
+                        const careerStart = streamWindow(plan, current).start;
                         const lastStart = usable.length > 0 ? usable[usable.length - 1].startDate : careerStart;
                         const fromCareer = monthsAhead(careerStart, 12);
                         const fromLast = monthsAhead(lastStart, 12);
-                        const startDate = monthKey(fromLast) > monthKey(fromCareer) ? fromLast : fromCareer;
+                        const fallback = monthKey(fromLast) > monthKey(fromCareer) ? fromLast : fromCareer;
+                        const startDate = newRaiseStartDate(careerStart, current.endDate, usable.length, fallback);
                         const added: PayStep = {
                           id: newId("pay"),
                           startDate,
                           endDate: null,
-                          monthlyAmount: s.monthlyAmount,
-                          payCadence: s.payCadence,
-                          payAmount: s.payAmount,
+                          monthlyAmount: current.monthlyAmount,
+                          payCadence: current.payCadence,
+                          payAmount: current.payAmount,
                           colaPct: null,
                         };
-                        updateIncome(s.id, paycheckFromSteps(sortStoredSteps([...stored, added])));
+                        updateIncome(current.id, paycheckFromSteps(sortStoredSteps([...stored, added])));
                       }}
                     >
                       Add a raise

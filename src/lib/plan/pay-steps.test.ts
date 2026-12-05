@@ -4,7 +4,7 @@ import { createDefaultPlan, ensurePlan } from "./defaults.ts";
 import { simulate, streamNominalAt, streamWindow } from "./engine.ts";
 import { monthStart } from "./dates.ts";
 import { economicHash } from "./monte-carlo-run.ts";
-import { usablePaySteps, stepsAfterPaycheckEnd } from "./pay-steps.ts";
+import { usablePaySteps, stepsAfterPaycheckEnd, newRaiseStartDate } from "./pay-steps.ts";
 import type { IncomeStream, PayStep, Plan, SimResult } from "./types.ts";
 
 function salary(steps?: IncomeStream["paySteps"]): IncomeStream {
@@ -49,6 +49,13 @@ test("a paycheck end moves the raise that follows it, and no other raise", () =>
   assert.equal(again?.[0].id, "first");
   assert.equal(again?.[0].startDate, "2033-06-01");
   assert.equal(again?.[1].startDate, "2030-06-01");
+});
+
+test("the first raise starts on a paycheck end that is already set", () => {
+  assert.equal(newRaiseStartDate("2026-12-01", "2031-01-01", 0, "2027-12-01"), "2031-01-01");
+  assert.equal(newRaiseStartDate("2026-12-01", null, 0, "2027-12-01"), "2027-12-01");
+  assert.equal(newRaiseStartDate("2026-12-01", "2031-01-01", 1, "2032-01-01"), "2032-01-01");
+  assert.equal(newRaiseStartDate("2032-01-01", "2027-01-01", 0, "2033-01-01"), "2033-01-01");
 });
 
 test("clearing the paycheck end leaves raise starts alone", () => {
