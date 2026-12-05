@@ -310,6 +310,9 @@ export function ContributionForm() {
             <li key={c.id} id={`card-contributions-${c.id}`} className="rounded-xl bg-[#f3f0e8] px-3 py-2">
               {open ? (
                   <div className="flex flex-col gap-4 py-2">
+                    <button type="button" className="self-end text-sm font-medium text-fg" onClick={saveOpen}>
+                      Collapse
+                    </button>
                     <Field label="Name" className={ask}>
                       <TextInput
                         value={c.label}

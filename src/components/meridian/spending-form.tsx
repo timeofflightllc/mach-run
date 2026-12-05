@@ -263,6 +263,9 @@ function SpendingRow({
       {open ? (
         s.liabilityId ? (
           <div className="flex flex-col gap-3 py-2 text-center">
+            <button type="button" className="self-end text-sm font-medium text-fg" onClick={onSave}>
+              Collapse
+            </button>
             <p className="text-sm leading-relaxed text-[#1a2330]">
               {name} is a liability payment of {usd(s.monthlyAmount)}/mo, {whenLabel(plan, s)}. It does not rise with inflation, and it stops at the payoff date.
             </p>
@@ -276,6 +279,9 @@ function SpendingRow({
           </div>
         ) : (
           <div className="flex flex-col gap-4 py-2">
+            <button type="button" className="self-end text-sm font-medium text-fg" onClick={onSave}>
+              Collapse
+            </button>
             <Field label="Name" className={ask}>
               <TextInput
                 value={s.label}

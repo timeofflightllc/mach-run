@@ -387,6 +387,9 @@ function AccountTile({
     <li className="rounded-xl bg-[#f3f0e8] px-3 py-2">
       {open ? (
         <div className="flex flex-col gap-4 py-2">
+          <button type="button" className="self-end text-sm font-medium text-fg" onClick={onSave}>
+            Collapse
+          </button>
           {line([institution, name, accountType(), tax, returns, value, ownerAndFlags])}
           {invested}
           {warn ? <div className="text-center">{warn}</div> : null}
