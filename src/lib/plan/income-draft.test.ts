@@ -3,13 +3,18 @@ import test from "node:test";
 import {
   addDraftRaise,
   answerRaise,
+  applyMilitaryCheck,
   backDraft,
   blankIncomeDraft,
   cancelDraft,
+  cardAfterVaOrSs,
   commitDraft,
   draftFromIncome,
+  draftSteps,
+  nextDraft,
   patchDraft,
   removeDraftRaise,
+  saveDraftResult,
   setDraftEndDate,
   setDraftFollow,
   setDraftKind,
@@ -130,16 +135,148 @@ test("a pension commit strips raises and keeps the rest of the income", () => {
   assert.equal(saved.startAfterIncomeId, "old");
 });
 
-test("changing kind drops raises", () => {
+test("changing kind drops raises and a new military draft waits for the amount", () => {
   let draft = blankIncomeDraft("2026-01-01", "job");
   draft = answerRaise(draft, "yes", "raise-1");
   draft = setDraftKind(draft, "military");
   assert.equal(draft.income.kind, "military");
   assert.equal(draft.income.paySteps, undefined);
   assert.equal(draft.raiseAnswer, "unset");
+  assert.equal(draft.militaryAnswer, "unset");
+  assert.deepEqual(
+    draftSteps(draft).map((step) => step.id),
+    ["name", "military", "dates", "save"],
+  );
+  assert.equal(commitDraft(draft), null);
+  draft = nextDraft(draft);
+  assert.equal(draft.step.id, "military");
+  assert.equal(commitDraft(draft), null);
+  draft = patchDraft(draft, { name: "Retired pay", monthlyAmount: 4643, startDate: "2038-06-01" });
+  draft = nextDraft(draft);
+  assert.equal(draft.militaryAnswer, "known");
   const saved = commitDraft(draft);
+  assert.ok(saved);
+  assert.equal(saved.kind, "military");
+  assert.equal(saved.name, "Retired pay");
+  assert.equal(saved.monthlyAmount, 4643);
+  assert.equal(saved.startDate, "2038-06-01");
+  assert.equal(saved.taxTreatment, "ordinary");
+  assert.deepEqual(saved.paySteps, []);
+  assert.equal("militaryAnswer" in saved, false);
+});
+
+test("a military check writes this draft and does not save a second income", () => {
+  let draft = blankIncomeDraft("2026-01-01", "job");
+  draft = setDraftKind(draft, "military");
+  draft = nextDraft(draft);
+  assert.equal(draft.step.id, "military");
+  assert.equal(commitDraft(draft), null);
+  const next = applyMilitaryCheck(draft, { monthly: 4643, startDate: "2038-06-01" });
+  assert.equal(next.step.id, "dates");
+  assert.equal(next.militaryAnswer, "known");
+  assert.equal(next.income.id, "job");
+  assert.equal(next.income.monthlyAmount, 4643);
+  assert.equal(next.income.startDate, "2038-06-01");
+  assert.equal(commitDraft(draft), null);
+  const saved = commitDraft(next);
+  assert.equal(saved?.monthlyAmount, 4643);
+  assert.equal(saved?.startDate, "2038-06-01");
+  assert.equal(saved?.taxTreatment, "ordinary");
   assert.deepEqual(saved?.paySteps, []);
-  assert.equal(saved?.kind, "military");
+  const salary = blankIncomeDraft("2026-01-01", "job");
+  assert.equal(applyMilitaryCheck(salary, { monthly: 1, startDate: "2030-01-01" }), salary);
+});
+
+test("back from dates returns to the military step and a second check replaces that draft", () => {
+  let draft = blankIncomeDraft("2026-01-01", "mil");
+  draft = setDraftKind(draft, "military");
+  draft = nextDraft(draft);
+  draft = applyMilitaryCheck(draft, { monthly: 4000, startDate: "2038-06-01" });
+  assert.equal(draft.step.id, "dates");
+  draft = backDraft(draft);
+  assert.equal(draft.step.id, "military");
+  assert.equal(draft.income.id, "mil");
+  assert.equal(draft.income.monthlyAmount, 4000);
+  const replaced = applyMilitaryCheck(draft, { monthly: 5100, startDate: "2039-07-01" });
+  assert.equal(replaced.income.id, "mil");
+  assert.equal(replaced.income.monthlyAmount, 5100);
+  assert.equal(replaced.income.startDate, "2039-07-01");
+  assert.equal(replaced.step.id, "dates");
+  assert.equal(draft.income.monthlyAmount, 4000);
+});
+
+test("save writes an existing row once and a new row once", () => {
+  let salary = blankIncomeDraft("2026-06-01", "job");
+  salary = patchDraft(salary, { name: "Airline", monthlyAmount: 8000 });
+  salary = answerRaise(salary, "no");
+  const existingSalary = saveDraftResult(salary, true);
+  const newSalary = saveDraftResult(salary, false);
+  assert.equal(existingSalary?.write, "update");
+  assert.equal(newSalary?.write, "add");
+  assert.equal(existingSalary?.income.id, "job");
+  assert.equal(newSalary?.income.id, "job");
+  assert.equal(existingSalary?.income.kind, "salary");
+  assert.deepEqual(existingSalary?.income.paySteps, []);
+
+  const pension = saveDraftResult(draftFromIncome(pensionWithRaise())!, true);
+  assert.equal(pension?.write, "update");
+  assert.equal(pension?.income.kind, "pension");
+  assert.equal(pension?.income.monthlyAmount, 2000);
+  assert.deepEqual(pension?.income.paySteps, []);
+
+  let military = blankIncomeDraft("2026-01-01", "mil");
+  military = setDraftKind(military, "military");
+  military = nextDraft(military);
+  military = patchDraft(military, { name: "Retired pay", monthlyAmount: 4643, startDate: "2038-06-01" });
+  military = nextDraft(military);
+  const typed = saveDraftResult(military, false);
+  assert.equal(typed?.write, "add");
+  assert.equal(typed?.income.kind, "military");
+  assert.equal(typed?.income.monthlyAmount, 4643);
+  assert.equal(typed?.income.taxTreatment, "ordinary");
+  assert.equal(saveDraftResult(setDraftKind(blankIncomeDraft("2026-01-01", "mil"), "military"), false), null);
+
+  const edited = saveDraftResult(draftFromIncome(typed!.income)!, true);
+  assert.equal(edited?.write, "update");
+  assert.equal(edited?.income.id, "mil");
+});
+
+test("VA or Social Security closes the sheet and opens that card", () => {
+  assert.deepEqual(cardAfterVaOrSs(true, "inc-1", "inc-new"), { closeSheet: true, openId: "inc-1" });
+  assert.deepEqual(cardAfterVaOrSs(false, "inc-1", "inc-new"), { closeSheet: true, openId: "inc-new" });
+  const salary = blankIncomeDraft("2026-01-01", "job");
+  assert.deepEqual(
+    draftSteps(salary).map((step) => step.id),
+    ["name", "who", "paycheck", "dates", "raise"],
+  );
+  const pension = setDraftKind(salary, "pension");
+  assert.deepEqual(
+    draftSteps(pension).map((step) => step.id),
+    ["name", "amount", "dates", "save"],
+  );
+  assert.equal(backDraft({ ...pension, step: { id: "dates" } }).step.id, "amount");
+});
+
+test("an existing military income opens on save with the amount", () => {
+  const source: IncomeStream = {
+    id: "mil",
+    name: "Retired pay",
+    kind: "military",
+    monthlyAmount: 4643,
+    startDate: "2038-06-01",
+    endDate: null,
+    colaPct: null,
+    taxTreatment: "ordinary",
+    person: "primary",
+  };
+  const draft = draftFromIncome(source);
+  assert.ok(draft);
+  assert.equal(draft.step.id, "save");
+  assert.equal(draft.militaryAnswer, "known");
+  assert.equal(draft.income.monthlyAmount, 4643);
+  const saved = commitDraft(draft);
+  assert.equal(saved?.monthlyAmount, 4643);
+  assert.deepEqual(saved?.paySteps, []);
 });
 
 test("VA and Social Security are not drafts", () => {

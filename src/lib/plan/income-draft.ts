@@ -9,6 +9,7 @@ export type IncomeDraftStep =
   | { id: "who" }
   | { id: "paycheck" }
   | { id: "amount" }
+  | { id: "military" }
   | { id: "dates" }
   | { id: "raise" }
   | { id: "save" }
@@ -16,11 +17,15 @@ export type IncomeDraftStep =
 
 export type RaiseAnswer = "unset" | "no" | "yes";
 
+/** Not stored on the income. Unset cannot be saved. Known is the typed amount. */
+export type MilitaryAnswer = "unset" | "known";
+
 /** A copy of one income plus the step on screen. It is not in plan.incomes. */
 export type IncomeDraft = {
   income: IncomeStream;
   step: IncomeDraftStep;
   raiseAnswer: RaiseAnswer;
+  militaryAnswer: MilitaryAnswer;
 };
 
 const DRAFT_KINDS = new Set<IncomeKind>([
@@ -72,6 +77,10 @@ export function draftSteps(draft: IncomeDraft): IncomeDraftStep[] {
     }
     return steps;
   }
+  if (kind === "military") {
+    steps.push({ id: "military" }, { id: "dates" }, { id: "save" });
+    return steps;
+  }
   steps.push({ id: "amount" }, { id: "dates" }, { id: "save" });
   return steps;
 }
@@ -98,6 +107,7 @@ export function blankIncomeDraft(asOfDate: string, id = "inc-draft"): IncomeDraf
     },
     step: { id: "name" },
     raiseAnswer: "unset",
+    militaryAnswer: "unset",
   };
 }
 
@@ -110,6 +120,7 @@ export function draftFromIncome(income: IncomeStream): IncomeDraft | null {
     income: copy,
     step: { id: "name" },
     raiseAnswer: hasRaises ? "yes" : earnedKind(copy.kind) ? "no" : "unset",
+    militaryAnswer: copy.kind === "military" ? "known" : "unset",
   };
   const steps = draftSteps(draft);
   return { ...draft, step: steps[steps.length - 1] ?? { id: "name" } };
@@ -119,7 +130,12 @@ export function setDraftKind(draft: IncomeDraft, kind: IncomeKind): IncomeDraft 
   if (!isDraftIncomeKind(kind) || kind === draft.income.kind) return draft;
   const income: IncomeStream = { ...draft.income, kind };
   delete income.paySteps;
-  return place({ ...draft, income, raiseAnswer: "unset" });
+  return place({
+    ...draft,
+    income,
+    raiseAnswer: "unset",
+    militaryAnswer: kind === "military" ? "unset" : draft.militaryAnswer,
+  });
 }
 
 /** The paycheck end is the last day of that month. A raise that followed the old end moves with it. */
@@ -222,7 +238,26 @@ export function nextDraft(draft: IncomeDraft): IncomeDraft {
   const index = steps.findIndex((step) => stepKey(step) === stepKey(draft.step));
   if (index < 0) return { ...draft, step: steps[0] ?? { id: "name" } };
   if (index >= steps.length - 1) return draft;
-  return { ...draft, step: steps[index + 1] };
+  const next: IncomeDraft = { ...draft, step: steps[index + 1] };
+  if (draft.income.kind === "military" && draft.step.id === "military") {
+    return { ...next, militaryAnswer: "known" };
+  }
+  return next;
+}
+
+/** The check from the retired-pay quiz. This draft only. It does not save the income. */
+export function applyMilitaryCheck(
+  draft: IncomeDraft,
+  check: { monthly: number; startDate: string },
+): IncomeDraft {
+  if (draft.income.kind !== "military") return draft;
+  if (!Number.isFinite(check.monthly) || check.monthly < 0 || !check.startDate) return draft;
+  return {
+    ...draft,
+    militaryAnswer: "known",
+    step: { id: "dates" },
+    income: { ...draft.income, monthlyAmount: check.monthly, startDate: check.startDate },
+  };
 }
 
 /** The checked handoff. The other incomes are the ones already on the plan. */
@@ -258,6 +293,7 @@ export function setDraftFollow(
  */
 export function commitDraft(draft: IncomeDraft): IncomeStream | null {
   if (!isDraftIncomeKind(draft.income.kind)) return null;
+  if (draft.income.kind === "military" && draft.militaryAnswer !== "known") return null;
   const endDate = lastDay(draft.income.endDate);
   if (!earnedKind(draft.income.kind) || draft.raiseAnswer !== "yes") {
     return { ...draft.income, endDate, paySteps: [] };
@@ -267,6 +303,25 @@ export function commitDraft(draft: IncomeDraft): IncomeStream | null {
     endDate: step.endDate == null ? null : lastDay(step.endDate),
   }));
   return { ...draft.income, endDate, paySteps };
+}
+
+/** Save writes one income. An existing row is an update. A new row is an add. */
+export function saveDraftResult(
+  draft: IncomeDraft,
+  existing: boolean,
+): { write: "update" | "add"; income: IncomeStream } | null {
+  const income = commitDraft(draft);
+  if (!income) return null;
+  return { write: existing ? "update" : "add", income };
+}
+
+/** VA and Social Security leave the sheet and open this card. */
+export function cardAfterVaOrSs(
+  existing: boolean,
+  draftId: string,
+  createdId: string,
+): { closeSheet: true; openId: string } {
+  return { closeSheet: true, openId: existing ? draftId : createdId };
 }
 
 export function cancelDraft(): null {

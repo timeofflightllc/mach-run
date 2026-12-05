@@ -26,7 +26,7 @@ import type { Advisory } from "@/lib/plan/advisories";
 import { ConfirmRemove, ConfirmChoice } from "@/components/meridian/confirm-remove";
 import { UpgradeNudge } from "@/components/meridian/upgrade-nudge";
 import { incomeKindPatch } from "@/lib/plan/income-kind";
-import { blankIncomeDraft, commitDraft, draftFromIncome, type IncomeDraft } from "@/lib/plan/income-draft";
+import { blankIncomeDraft, cardAfterVaOrSs, draftFromIncome, saveDraftResult, type IncomeDraft } from "@/lib/plan/income-draft";
 import { IncomeDraftSheet } from "@/components/meridian/income-draft-sheet";
 import { snapMobileStepTop } from "@/components/meridian/snap-mobile-top";
 import { usePlannerCopy } from "@/components/meridian/use-planner-copy";
@@ -334,36 +334,39 @@ export function IncomeForm() {
           onDraft={(draft) => setAdding({ draft, existing: adding.existing })}
           onCancel={() => setAdding(null)}
           onSave={(next) => {
-            const saved = commitDraft(next);
             const existing = adding.existing;
+            const result = saveDraftResult(next, existing);
             setAdding(null);
-            if (!saved) return;
-            if (existing) {
-              updateIncome(saved.id, saved);
+            if (!result) return;
+            if (result.write === "update") {
+              updateIncome(result.income.id, result.income);
               return;
             }
-            freshIds.current.add(saved.id);
-            addIncome(saved);
-            offerSocialSecurity(saved);
+            freshIds.current.add(result.income.id);
+            addIncome(result.income);
+            offerSocialSecurity(result.income);
           }}
           onChooseVaOrSs={(kind) => {
             const existing = adding.existing;
             const id = adding.draft.income.id;
-            setAdding(null);
             if (existing) {
+              const card = cardAfterVaOrSs(true, id, id);
+              setAdding(null);
               const current = plan.incomes.find((row) => row.id === id);
               if (!current) return;
               updateIncome(id, incomeKindPatch(plan, current, kind));
               holdOrder();
-              setOpenId(id);
+              setOpenId(card.openId);
               return;
             }
-            const nextId = newId("inc");
-            freshIds.current.add(nextId);
+            const createdId = newId("inc");
+            const card = cardAfterVaOrSs(false, id, createdId);
+            setAdding(null);
+            freshIds.current.add(createdId);
             const base = frozen ?? sortedIncomes(plan, plan.incomes).map((stream) => stream.id);
-            setFrozen([...base, nextId]);
+            setFrozen([...base, createdId]);
             const created: IncomeStream = {
-              id: nextId,
+              id: createdId,
               name: "",
               kind: "salary",
               monthlyAmount: 0,
@@ -374,8 +377,8 @@ export function IncomeForm() {
               person: "household",
             };
             addIncome(created);
-            updateIncome(nextId, incomeKindPatch(plan, created, kind));
-            setOpenId(nextId);
+            updateIncome(createdId, incomeKindPatch(plan, created, kind));
+            setOpenId(card.openId);
           }}
         />
       ) : null}

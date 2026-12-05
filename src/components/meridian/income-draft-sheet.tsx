@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Field,
@@ -12,6 +12,7 @@ import {
 import {
   addDraftRaise,
   answerRaise,
+  applyMilitaryCheck,
   backDraft,
   draftSteps,
   nextDraft,
@@ -22,6 +23,7 @@ import {
   type IncomeDraft,
   type IncomeDraftStep,
 } from "@/lib/plan/income-draft";
+import { RetiredPayQuiz } from "@/components/meridian/retired-pay-quiz";
 import { blankEndLabel, monthAfter, monthEnd } from "@/lib/plan/dates";
 import { usd } from "@/lib/plan/format";
 import { sharedMonthLines } from "@/lib/plan/pay-step-lines";
@@ -88,6 +90,10 @@ export function IncomeDraftSheet({
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [militaryUi, setMilitaryUi] = useState<{ open: boolean; view: "choice" | "known" | "quiz" }>({
+    open: false,
+    view: "choice",
+  });
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -108,6 +114,10 @@ export function IncomeDraftSheet({
     };
   }, []);
 
+  useEffect(() => {
+    if (draft.step.id !== "military") setMilitaryUi({ open: false, view: "choice" });
+  }, [draft.step.id]);
+
   if (typeof document === "undefined") return null;
 
   const steps = draftSteps(draft);
@@ -124,6 +134,12 @@ export function IncomeDraftSheet({
   const follow = paycheckToFollow([...others, income], income.id);
   const monthAfterFollow = follow?.endDate ? monthAfter(follow.endDate) : "";
   const followLabel = follow?.name.trim() || "that paycheck";
+  const militaryView = step?.id === "military" && militaryUi.open ? militaryUi.view : "choice";
+  const militaryQuiz = step?.id === "military" && militaryView === "quiz";
+
+  function setMilitaryView(view: "choice" | "known" | "quiz") {
+    setMilitaryUi({ open: true, view });
+  }
 
   function chooseKind(kind: IncomeKind) {
     if (kind === "va" || kind === "ss") {
@@ -231,6 +247,44 @@ export function IncomeDraftSheet({
                   onMonthly={(n) => onDraft(patchDraft(draft, { monthlyAmount: n }))}
                 />
               </div>
+            ) : null}
+            {step?.id === "military" ? (
+              militaryView === "quiz" ? (
+                <RetiredPayQuiz
+                  embedded
+                  onUse={(handoff) =>
+                    onDraft(applyMilitaryCheck(draft, { monthly: handoff.monthly, startDate: handoff.startDate }))
+                  }
+                  onKnown={() => setMilitaryView("known")}
+                />
+              ) : militaryView === "known" ? (
+                <div className="flex justify-center">
+                  <MonthYearMoney
+                    fieldClassName={ask}
+                    monthLabel="$ / month"
+                    yearLabel="$ / year"
+                    monthly={income.monthlyAmount}
+                    onMonthly={(n) => onDraft(patchDraft(draft, { monthlyAmount: n }))}
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    className="min-h-14 rounded-xl bg-[#3a8a58] px-3 text-base font-medium text-white"
+                    onClick={() => setMilitaryView("quiz")}
+                  >
+                    Calculate my retired pay
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-14 rounded-xl bg-[#1a2330] px-3 text-base font-medium text-white"
+                    onClick={() => setMilitaryView("known")}
+                  >
+                    I already know the monthly amount
+                  </button>
+                </div>
+              )
             ) : null}
             {step?.id === "dates" ? (
               <>
@@ -379,16 +433,22 @@ export function IncomeDraftSheet({
           </div>
         </div>
         <div className="flex flex-col gap-2 px-4 pb-4 pt-2">
-          {index > 0 ? (
+          {militaryQuiz ? null : index > 0 ? (
             <button
               type="button"
               className="min-h-12 rounded-xl border border-[#1a2330]/15 bg-white px-3 text-base font-medium text-[#1a2330]"
-              onClick={() => onDraft(backDraft(draft))}
+              onClick={() => {
+                if (step?.id === "military" && militaryView === "known") {
+                  setMilitaryView("choice");
+                  return;
+                }
+                onDraft(backDraft(draft));
+              }}
             >
               Back
             </button>
           ) : null}
-          {step?.id === "raise" ? (
+          {militaryQuiz ? null : step?.id === "raise" ? (
             <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-[#1a2330]/20">
               <button
                 type="button"
@@ -446,7 +506,7 @@ export function IncomeDraftSheet({
             >
               Save
             </button>
-          ) : (
+          ) : step?.id === "military" && militaryView !== "known" ? null : (
             <button
               type="button"
               className="min-h-12 rounded-xl bg-[#1a2330] px-3 text-base font-medium text-white"
