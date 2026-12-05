@@ -209,6 +209,28 @@ function sharedMonthLines(steps: PayStep[]): string[] {
   return lines;
 }
 
+function raiseWindow(paySteps: PayStep[]): {
+  startDate: string;
+  endDate: string | null;
+  startDayAfterPrevious: false;
+} | null {
+  const starts = paySteps.filter((step) => validIso(step.startDate));
+  if (starts.length === 0) return null;
+  let startDate = starts[0].startDate;
+  for (const step of starts) {
+    if (monthKey(step.startDate) < monthKey(startDate)) startDate = step.startDate;
+  }
+  const open = paySteps.some((step) => step.endDate == null);
+  if (open) return { startDate, endDate: null, startDayAfterPrevious: false };
+  const ends = paySteps.filter((step): step is PayStep & { endDate: string } => step.endDate != null && validIso(step.endDate));
+  if (ends.length === 0) return { startDate, endDate: null, startDayAfterPrevious: false };
+  let endDate = ends[0].endDate;
+  for (const step of ends) {
+    if (monthKey(step.endDate) > monthKey(endDate)) endDate = step.endDate;
+  }
+  return { startDate, endDate, startDayAfterPrevious: false };
+}
+
 function paycheckFromSteps(plan: Plan, stream: IncomeStream, paySteps: PayStep[]): Partial<IncomeStream> {
   const usable = usablePaySteps({ ...stream, paySteps });
   const asOf = monthStart(plan.assumptions.asOfDate);
@@ -217,12 +239,14 @@ function paycheckFromSteps(plan: Plan, stream: IncomeStream, paySteps: PayStep[]
     if (inRange(asOf, step.startDate, step.endDate)) cover = step;
   }
   const chosen = cover ?? usable[0];
-  if (!chosen) return { paySteps };
+  const window = usable.length > 0 ? raiseWindow(paySteps) : null;
+  if (!chosen) return { paySteps, ...(window ?? {}) };
   return {
     paySteps,
     monthlyAmount: chosen.monthlyAmount,
     payCadence: chosen.payCadence,
     payAmount: chosen.payAmount,
+    ...(window ?? {}),
   };
 }
 
@@ -345,6 +369,7 @@ export function IncomeForm() {
                   snapMobileStepTop();
                 }}
                 onRemove={() => setPendingRemove(stream.id)}
+                fresh={freshIds.current.has(stream.id)}
               />
             ))}
           </ul>
@@ -422,6 +447,7 @@ function IncomeRow({
   onEdit,
   onSave,
   onRemove,
+  fresh,
 }: {
   stream: IncomeStream;
   index: number;
@@ -430,6 +456,7 @@ function IncomeRow({
   onEdit: () => void;
   onSave: () => void;
   onRemove: () => void;
+  fresh: boolean;
 }) {
   const plan = usePlanStore((s) => s.plan);
   const updateIncome = usePlanStore((s) => s.updateIncome);
@@ -452,7 +479,9 @@ function IncomeRow({
   const previousLabel = previous?.name.trim() || (previous ? `Income ${i}` : "");
   const name = s.name.trim() || `Income ${i + 1}`;
   const hasRaises = (s.paySteps?.length ?? 0) > 0;
-  const [raisesOpen, setRaisesOpen] = useState(hasRaises);
+  const [choice, setChoice] = useState<"unset" | "no" | "yes">(() =>
+    hasRaises ? "yes" : fresh ? "unset" : "no",
+  );
   const earned = earnedPay(s.kind);
   const steps = earned ? usablePaySteps(s) : [];
   const asOf = monthStart(plan.assumptions.asOfDate);
@@ -597,19 +626,19 @@ function IncomeRow({
             {earned ? (
               <div className="flex flex-col gap-3">
                 <p className="text-center text-sm leading-relaxed text-[#1a2330]">
-                  Does this paycheck have multiple stages or are you expecting specific raises over the life of this paycheck/employment?
+                  Does this paycheck have multiple stages or are you expecting specific raises over the life of this paycheck/employment? For example, military promotions with guaranteed raises, airline pilot yearly raises, etc. Select "NO" below if you are only expecting standard cost of living adjustments (COLA) pay bumps. Select "YES" if you are expecting specific, staged pay raises.
                 </p>
                 <div className="mx-auto grid w-full max-w-xs grid-cols-2 overflow-hidden rounded-xl border border-[#1a2330]/20">
                   <button
                     type="button"
-                    aria-pressed={!raisesOpen}
+                    aria-pressed={choice === "no"}
                     className={
-                      raisesOpen
-                        ? "min-h-12 bg-[#f3f0e8] px-3 text-base text-[#1a2330]"
-                        : "min-h-12 bg-[#1a2330] px-3 text-base font-medium text-white"
+                      choice === "no"
+                        ? "min-h-12 bg-[#1a2330] px-3 text-base font-medium text-white"
+                        : "min-h-12 bg-[#f3f0e8] px-3 text-base text-[#1a2330]"
                     }
                     onClick={() => {
-                      setRaisesOpen(false);
+                      setChoice("no");
                       if ((s.paySteps ?? []).length === 0) return;
                       updateIncome(s.id, { paySteps: [] });
                     }}
@@ -618,18 +647,18 @@ function IncomeRow({
                   </button>
                   <button
                     type="button"
-                    aria-pressed={raisesOpen}
+                    aria-pressed={choice === "yes"}
                     className={
-                      raisesOpen
+                      choice === "yes"
                         ? "min-h-12 bg-[#3a8a58] px-3 text-base font-medium text-white"
                         : "min-h-12 border-l border-[#1a2330]/20 bg-[#f3f0e8] px-3 text-base text-[#1a2330]"
                     }
-                    onClick={() => setRaisesOpen(true)}
+                    onClick={() => setChoice("yes")}
                   >
                     Yes
                   </button>
                 </div>
-                {raisesOpen ? (
+                {choice === "yes" ? (
                   <div className="flex flex-col gap-3">
                     <p className="text-center text-base font-medium text-[#1a2330]">Pay Raise Steps</p>
                     <p className="text-center text-sm leading-relaxed text-subtle">
@@ -848,6 +877,7 @@ function IncomeRow({
             ) : s.kind === "va" ? null : s.kind === "salary" ||
               s.kind === "bonus" ||
               s.kind === "allowance" ? (
+              choice === "no" ? (
               <>
               <div className="flex justify-center">
               <PaycheckMoney
@@ -873,6 +903,7 @@ function IncomeRow({
                 </p>
               ) : null}
               </>
+              ) : null
             ) : (
               <MonthYearMoney
                 compact
@@ -883,6 +914,8 @@ function IncomeRow({
                 onMonthly={(n) => updateIncome(s.id, { monthlyAmount: n })}
               />
             )}
+            {!earned || choice === "no" ? (
+              <>
             <Field label="Start" className={ask}>
               <DateInput
                       className="justify-center"
@@ -954,6 +987,8 @@ function IncomeRow({
                 />
                 Start the month after {previousLabel} ends
               </label>
+            ) : null}
+              </>
             ) : null}
             {s.kind !== "va" ? (
               <>
