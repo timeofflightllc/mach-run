@@ -168,7 +168,7 @@ export function RunFacts({
           <p className={cn("font-medium uppercase text-slate-500", tight ? "text-xs tracking-[0.12em]" : "text-[10px] tracking-[0.14em]")}>
             {cell.label}
           </p>
-          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-xs leading-snug" : "mt-1 text-base leading-snug") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
+          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-[10px] leading-snug" : "mt-1 text-base leading-snug") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
             {cell.value}
           </p>
           {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 text-xs" : "text-[10px]")}>{cell.note}</p> : null}
