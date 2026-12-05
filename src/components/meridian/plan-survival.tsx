@@ -151,13 +151,14 @@ export function RunFacts({
   );
 }
 
-const countCard = "w-full min-w-0 lg:h-[14.5rem] lg:flex-1 lg:overflow-hidden";
+const countCard =
+  "w-full min-w-0 @min-[42rem]/pair:h-[14.5rem] @min-[42rem]/pair:flex-1 @min-[42rem]/pair:overflow-hidden";
 
 function CountPlaceholder({ label, note, className }: { label: string; note: string; className?: string }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col rounded-2xl bg-[#fbfaf7] px-4 py-3.5 shadow-[0_0_0_1px_#e6e1d6] lg:h-[14.5rem] lg:overflow-hidden",
+        "relative flex flex-col rounded-2xl bg-[#fbfaf7] px-4 py-3.5 shadow-[0_0_0_1px_#e6e1d6] @min-[42rem]/pair:h-[14.5rem] @min-[42rem]/pair:overflow-hidden",
         className,
       )}
     >
@@ -853,14 +854,16 @@ export function SurvivalChartNote({
         </div>
         <SurvivalChance percent={score.score} survived={score.survived} paths={score.paths} />
       </div>
-      <FuturesCard
-        className={countCard}
-        score={score.score}
-        longevityAge={longevityAge}
-        runOutAge={score.runOutAge}
-        failed={score.paths - score.survived}
-      />
-      <HistoricalStretches className={countCard} plan={plan} />
+      <div className="@container/pair flex w-full min-w-0 flex-1 flex-col items-stretch gap-2 @min-[42rem]/pair:flex-row">
+        <FuturesCard
+          className={countCard}
+          score={score.score}
+          longevityAge={longevityAge}
+          runOutAge={score.runOutAge}
+          failed={score.paths - score.survived}
+        />
+        <HistoricalStretches className={countCard} plan={plan} />
+      </div>
     </div>
   );
 }
@@ -1003,7 +1006,8 @@ export function PlanSurvival({
           paths={view.score ? view.score.paths : null}
         />
         {plan ? (
-          <div className="flex w-full min-w-0 flex-1 flex-col items-stretch gap-2 lg:flex-row">
+          <div className="@container/pair w-full min-w-0 flex-1">
+            <div className="flex w-full min-w-0 flex-col items-stretch gap-2 @min-[42rem]/pair:flex-row">
             {view.score ? (
               <>
                 <FuturesCard
@@ -1021,6 +1025,7 @@ export function PlanSurvival({
                 <CountPlaceholder label="Mach Rewind (Past Estimations)" note={BACK_NOTE} className={countCard} />
               </>
             )}
+            </div>
           </div>
         ) : null}
       </div>

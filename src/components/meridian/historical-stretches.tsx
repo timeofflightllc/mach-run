@@ -9,18 +9,20 @@ import type { Plan } from "@/lib/plan/types";
 const card =
   "pointer-events-auto relative flex flex-col rounded-2xl bg-white/95 px-4 py-3.5 shadow-[0_10px_28px_rgba(26,35,48,0.14),0_0_0_1px_#d5d0c6] backdrop-blur-sm";
 
-/** Desktop cards have a fixed height. Grow the copy to fill it, shrink as the card narrows, and scroll only if the readable floor still overflows. Mobile keeps its own size and does not scroll. */
+/** Cards with a fixed height grow the copy to fill it. A stacked card keeps its own size. */
 function FillBlock({ on, watch, children }: { on: boolean; watch: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
-    const desktop = window.matchMedia("(min-width: 1024px)");
     let frame = 0;
     function fit() {
       box.style.fontSize = "";
       box.style.overflowY = "";
-      if (!on || !desktop.matches || box.clientHeight < 24) return;
+      const parent = box.parentElement;
+      const overflow = parent ? getComputedStyle(parent).overflowY : "visible";
+      const locked = Boolean(on && parent && overflow !== "visible" && parent.clientHeight >= 160);
+      if (!locked) return;
       const min = 13;
       const max = 28;
       let lo = min;
@@ -46,15 +48,19 @@ function FillBlock({ on, watch, children }: { on: boolean; watch: string; childr
     schedule();
     const obs = new ResizeObserver(schedule);
     if (box.parentElement) obs.observe(box.parentElement);
-    desktop.addEventListener("change", schedule);
     return () => {
       cancelAnimationFrame(frame);
       obs.disconnect();
-      desktop.removeEventListener("change", schedule);
     };
   }, [on, watch]);
   return (
-    <div ref={ref} className={cn("mt-1 leading-snug", on && "lg:min-h-0 lg:flex-1 lg:overflow-y-auto")}>
+    <div
+      ref={ref}
+      className={cn(
+        "mt-1 leading-snug",
+        on && "@min-[42rem]/pair:min-h-0 @min-[42rem]/pair:flex-1 @min-[42rem]/pair:overflow-y-auto",
+      )}
+    >
       {children}
     </div>
   );
@@ -229,7 +235,7 @@ export function FuturesCard({
         Mach Forward (Future Potential)
       </p>
       <FillBlock
-        on={Boolean(className?.includes("lg:h-"))}
+        on={Boolean(className?.includes("h-[14.5rem]"))}
         watch={`${score}|${longevityAge}|${runOutAge}|${failed}`}
       >
         <p className="font-display text-[1.45em] font-semibold tabular-nums leading-tight tracking-tight text-[#1a2330]">
@@ -295,7 +301,7 @@ export function HistoricalStretches({ plan, className }: { plan: Plan; className
         Mach Rewind (Past Estimations)
       </p>
       <FillBlock
-        on={Boolean(className?.includes("lg:h-"))}
+        on={Boolean(className?.includes("h-[14.5rem]"))}
         watch={`${count?.survived ?? ""}|${count?.total ?? ""}|${used}|${failedLine ?? ""}`}
       >
         {count && count.total > 0 ? (
