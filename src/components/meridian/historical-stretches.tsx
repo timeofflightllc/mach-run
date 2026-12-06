@@ -303,7 +303,11 @@ export function HistoricalStretches({ plan, className }: { plan: Plan; className
 
   return (
     <div className={cn(card, className ?? "w-[min(100%,18rem)]")}>
-      {busy ? <div className="absolute inset-0 z-10 rounded-2xl bg-[#e7e4dc]/75" aria-hidden="true" /> : null}
+      {busy ? (
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-[#e7e4dc]/75" aria-hidden="true">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#1a2330]/15 border-t-[#1a2330]" />
+        </div>
+      ) : null}
       <CardHelp note={BACK_NOTE} />
       <p className="pr-6 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6b7280]">
         Mach Rewind (Past Estimations)
