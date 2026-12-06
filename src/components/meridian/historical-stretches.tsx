@@ -264,6 +264,7 @@ export function HistoricalStretches({ plan, className }: { plan: Plan; className
   const signatureRef = useRef(signature);
   signatureRef.current = signature;
   const machBackSlot = useRef<ReturnType<typeof claimMachBackSlot> | null>(null);
+  const runTimer = useRef<number | null>(null);
   if (!machBackSlot.current) machBackSlot.current = claimMachBackSlot();
 
   useEffect(() => {
@@ -273,21 +274,27 @@ export function HistoricalStretches({ plan, className }: { plan: Plan; className
 
   useEffect(() => {
     const slot = machBackSlot.current;
-    return () => slot?.release();
+    return () => {
+      slot?.release();
+      if (runTimer.current != null) window.clearTimeout(runTimer.current);
+    };
   }, []);
 
   function run() {
+    if (busy) return;
     const next = Math.min(100, Math.max(0, percent));
     const ranFor = signatureRef.current;
     setBusy(true);
-    window.setTimeout(() => {
+    if (runTimer.current != null) window.clearTimeout(runTimer.current);
+    runTimer.current = window.setTimeout(() => {
+      runTimer.current = null;
       const result = runHistorical(plan, next);
       setBusy(false);
       if (signatureRef.current !== ranFor) return;
       setUsed(next);
       setCount(result);
       machBackSlot.current?.set({ survived: result.survived, total: result.total, stocks: next });
-    }, 0);
+    }, 1500);
   }
 
   const all = count != null && count.total > 0 && count.failedStartYears.length === 0;
@@ -296,6 +303,7 @@ export function HistoricalStretches({ plan, className }: { plan: Plan; className
 
   return (
     <div className={cn(card, className ?? "w-[min(100%,18rem)]")}>
+      {busy ? <div className="absolute inset-0 z-10 rounded-2xl bg-[#e7e4dc]/75" aria-hidden="true" /> : null}
       <CardHelp note={BACK_NOTE} />
       <p className="pr-6 text-[10px] font-medium uppercase tracking-[0.14em] text-[#6b7280]">
         Mach Rewind (Past Estimations)
