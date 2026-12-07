@@ -117,11 +117,12 @@ export function RunFacts({
     score.yearsScored != null &&
     score.yearsScored > 0;
   const last = score.bands.length > 0 ? score.bands[score.bands.length - 1] : null;
-  const endLine = last
-    ? `${usdCompact(real ? last.p10Real : last.p10)} · ${usdCompact(real ? last.p50Real : last.p50)} · ${usdCompact(real ? last.p90Real : last.p90)}`
-    : "—";
-  const endStack = last
-    ? `${usdCompact(real ? last.p10Real : last.p10)}\n${usdCompact(real ? last.p50Real : last.p50)}\n${usdCompact(real ? last.p90Real : last.p90)}`
+  const endValue = last
+    ? [
+        `Low: ${usdCompact(real ? last.p10Real : last.p10)}`,
+        `Middle: ${usdCompact(real ? last.p50Real : last.p50)}`,
+        `High: ${usdCompact(real ? last.p90Real : last.p90)}`,
+      ].join("\n")
     : "—";
   const cells: { label: string; value: string; note?: string }[] = [
     {
@@ -141,8 +142,7 @@ export function RunFacts({
   }
   cells.push({
     label: "At the end",
-    value: pair && !tight ? endStack : endLine,
-    note: last ? "Low, middle, high" : undefined,
+    value: endValue,
   });
   const grid = tight || pair;
   return (
@@ -168,7 +168,7 @@ export function RunFacts({
           <p className={cn("font-medium uppercase text-slate-500", tight ? "text-[10px] tracking-[0.12em] sm:text-xs" : "text-[10px] tracking-[0.14em]")}>
             {cell.label}
           </p>
-          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-[11px] leading-snug sm:text-[10px]" : "mt-1 text-sm leading-snug sm:text-base") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
+          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-0.5 whitespace-pre-line text-[11px] leading-[1.2]" : "mt-1 text-sm leading-snug sm:text-base") : "mt-0.5 whitespace-pre-line text-sm leading-tight")}>
             {cell.value}
           </p>
           {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 text-[10px] sm:text-xs" : "text-[10px]")}>{cell.note}</p> : null}
