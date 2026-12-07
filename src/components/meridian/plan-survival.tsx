@@ -160,18 +160,18 @@ export function RunFacts({
           key={cell.label}
           className={cn(
             "min-w-0",
-            tight ? "flex h-full min-h-0 flex-col justify-center overflow-hidden px-3 py-2" : "px-3 py-2",
+            tight ? "@container flex h-full min-h-0 flex-col justify-center overflow-hidden px-2 py-1.5 sm:px-3 sm:py-2" : "px-3 py-2",
             grid && index % 2 === 0 && "border-r border-[#d5d0c6]",
             grid && index >= 2 && "border-t border-[#d5d0c6]",
           )}
         >
-          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-xs tracking-[0.12em]" : "text-[10px] tracking-[0.14em]")}>
+          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-[clamp(7px,9cqi,11px)] tracking-[0.04em] sm:text-xs sm:tracking-[0.12em]" : "text-[10px] tracking-[0.14em]")}>
             {cell.label}
           </p>
-          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-[10px] leading-snug" : "mt-1 text-base leading-snug") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
+          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-[clamp(4px,5.2cqi,8px)] leading-snug sm:text-[10px]" : "mt-1 whitespace-nowrap text-[clamp(7px,11cqi,13px)] leading-snug sm:whitespace-normal sm:text-base") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
             {cell.value}
           </p>
-          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 text-xs" : "text-[10px]")}>{cell.note}</p> : null}
+          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 whitespace-nowrap text-[clamp(6px,8cqi,10px)] sm:whitespace-normal sm:text-xs" : "text-[10px]")}>{cell.note}</p> : null}
         </div>
       ))}
     </div>
