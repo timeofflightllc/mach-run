@@ -160,18 +160,18 @@ export function RunFacts({
           key={cell.label}
           className={cn(
             "min-w-0",
-            tight ? "@container flex h-full min-h-0 flex-col justify-center overflow-hidden px-2 py-1.5 sm:px-3 sm:py-2" : "px-3 py-2",
+            tight ? "flex h-full min-h-0 flex-col justify-center overflow-hidden px-3 py-2" : "px-3 py-2",
             grid && index % 2 === 0 && "border-r border-[#d5d0c6]",
             grid && index >= 2 && "border-t border-[#d5d0c6]",
           )}
         >
-          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-[clamp(7px,9cqi,11px)] tracking-[0.04em] sm:text-xs sm:tracking-[0.12em]" : "text-[10px] tracking-[0.14em]")}>
+          <p className={cn("font-medium uppercase text-slate-500", tight ? "text-[10px] tracking-[0.12em] sm:text-xs" : "text-[10px] tracking-[0.14em]")}>
             {cell.label}
           </p>
-          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-[clamp(4px,5.2cqi,8px)] leading-snug sm:text-[10px]" : "mt-1 whitespace-nowrap text-[clamp(7px,11cqi,13px)] leading-snug sm:whitespace-normal sm:text-base") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
+          <p className={cn("font-medium text-slate-900", tight ? (cell.label === "At the end" ? "mt-1 whitespace-nowrap text-[11px] leading-snug sm:text-[10px]" : "mt-1 text-sm leading-snug sm:text-base") : "mt-0.5 text-sm leading-tight", pair && !tight && "whitespace-pre-line")}>
             {cell.value}
           </p>
-          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 whitespace-nowrap text-[clamp(6px,8cqi,10px)] sm:whitespace-normal sm:text-xs" : "text-[10px]")}>{cell.note}</p> : null}
+          {cell.note ? <p className={cn("leading-snug text-slate-500", tight ? "mt-1 text-[10px] sm:text-xs" : "text-[10px]")}>{cell.note}</p> : null}
         </div>
       ))}
     </div>
@@ -1028,8 +1028,8 @@ export function PlanSurvival({
       <SurvivalTitle />
       {stale && view.score ? <div className="mt-3"><MonteCarloStaleNotice onRun={onRun} /></div> : null}
       <div className="mt-3 flex w-full flex-col gap-2">
-        <div className="flex items-stretch gap-2">
-          <div className="w-[14.4rem] min-w-[14.4rem] max-w-[14.4rem] shrink-0">
+        <div className="flex w-full flex-col items-stretch gap-3 sm:flex-row sm:gap-2">
+          <div className="mx-auto w-[14.4rem] max-w-full shrink-0 sm:mx-0 sm:min-w-[14.4rem] sm:max-w-[14.4rem]">
             <SurvivalChance
               percent={view.score ? view.score.score : null}
               survived={view.score ? view.score.survived : null}
@@ -1037,8 +1037,8 @@ export function PlanSurvival({
             />
           </div>
           {view.score ? (
-            <div className="relative min-w-0 flex-1">
-              <div className="absolute inset-0">
+            <div className="relative min-w-0 w-full sm:flex-1">
+              <div className="sm:absolute sm:inset-0">
                 <RunFacts score={view.score} plan={plan} real={plan?.assumptions.dollars === "real"} tight />
               </div>
             </div>
