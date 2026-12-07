@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { MachFooter, PageMast } from "@/components/meridian/mach-mark";
 import { PieceCrumbs, RelatedPieces } from "@/components/meridian/piece-links";
 import { firstSentence } from "@/lib/articles/body";
+import { listArticlesFn } from "@/lib/articles/public-api";
 import type { ArticleRecord } from "@/lib/articles/types";
 import { loadPublicSiteCopy, pageBySlug } from "@/lib/site-copy/api";
 import { DEFAULT_PAGES } from "@/lib/site-copy/defaults";
@@ -29,10 +30,10 @@ export const Route = createFileRoute("/learn")({
     });
   },
   loader: async () => {
-    const { listArticles } = await import("@/lib/articles/server");
-    const [copy, articles] = await Promise.all([loadPublicSiteCopy(), listArticles()]);
+    const [copy, articles] = await Promise.all([loadPublicSiteCopy(), listArticlesFn()]);
     return { copy, articles };
   },
+  staleTime: 60_000,
   component: Learn,
 });
 
@@ -40,9 +41,9 @@ function Learn() {
   const pathname = useRouterState({
     select: (state) => state.location.pathname.replace(/\/$/, "") || "/",
   });
+  const data = Route.useLoaderData();
   if (pathname !== "/learn") return <Outlet />;
-  const { copy, articles } = Route.useLoaderData();
-  const page = pageBySlug(copy, "learn");
+  const page = pageBySlug(data.copy, "learn");
   const lines = learnLines(page.body);
   return (
     <main className="min-h-screen bg-bg py-10 text-fg">
@@ -98,7 +99,7 @@ function Learn() {
               The free calculators. The military retirement pay calculator is live.
             </p>
           </li>
-          {articles.map((article) => (
+          {data.articles.map((article) => (
             <ArticleLink key={article.slug} article={article} />
           ))}
         </ul>

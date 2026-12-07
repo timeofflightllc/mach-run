@@ -1,15 +1,16 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ArticlePage } from "@/components/meridian/article-page";
 import { articleDescription, articleQuestions } from "@/lib/articles/body";
+import { getArticleFn } from "@/lib/articles/public-api";
 import { pageHead, SITE } from "@/lib/seo";
 
 export const Route = createFileRoute("/learn/$slug")({
   loader: async ({ params }) => {
-    const { getArticle } = await import("@/lib/articles/server");
-    const article = await getArticle(params.slug);
+    const article = await getArticleFn({ data: params.slug });
     if (!article) throw notFound();
     return article;
   },
+  staleTime: 60_000,
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [] };
     const path = `/learn/${loaderData.slug}`;

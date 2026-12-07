@@ -903,7 +903,7 @@ function Home() {
   }, [boydQuotes]);
   const copy = usePlannerCopy();
   const patchAssumptions = usePlanStore((s) => s.patchAssumptions);
-  const { status: saveStatus, saveNow } = useCloudPlan();
+  const { status: saveStatus, saveNow, cloudReady } = useCloudPlan();
   const { user, isPending } = useCurrentUserState();
   const signedIn = Boolean(user?.id);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
@@ -1145,54 +1145,51 @@ function Home() {
       setRunsLoaded(true);
       return;
     }
+    if (!cloudReady || !profilesReady) return;
     setRunScope(user?.id ?? null);
+    const key = activeProfileId || "local";
     const stored = loadStoredRuns();
-    const loaded: Record<
-      string,
-      { id: number; plan: Plan; sim: SimResult; brief: PeerBrief }
-    > = {};
-    for (const [key, row] of Object.entries(stored)) {
+    const row = stored[key];
+    if (row) {
       try {
         const sim = simulate(row.plan);
         const recommended = earliestWorkableRetirement(row.plan);
-        loaded[key] = {
+        const loaded = {
           id: row.id,
           plan: row.plan,
           sim: simForCharts(sim),
           brief: buildPeerBrief(row.plan, sim, { expanded: paidRef.current, recommended }),
         };
+        setRuns((prev) => {
+          const current = prev[key];
+          if (current && current.id >= loaded.id) return prev;
+          return { ...prev, [key]: loaded };
+        });
       } catch {
         /* skip a bad snapshot */
       }
     }
-    setRuns((prev) => {
-      const next = { ...loaded };
-      for (const [key, row] of Object.entries(prev)) {
-        const fromDisk = next[key];
-        if (!fromDisk || row.id >= fromDisk.id) next[key] = row;
-      }
-      return next;
-    });
-    const storedSurvival = loadStoredSurvivals();
-    setSurvival((prev) => {
-      const next = { ...prev };
-      for (const [key, score] of Object.entries(storedSurvival)) {
-        const cur = next[key];
-        if (cur?.score || cur?.status === "running") continue;
-        next[key] = {
-          runId: loaded[key]?.id ?? 0,
-          status: "ready",
-          score,
-          swing: score.swing,
-          open: cur?.open ?? true,
-          pass: 0,
-          progress: 0,
+    const score = loadStoredSurvivals()[key];
+    if (score) {
+      setSurvival((prev) => {
+        const cur = prev[key];
+        if (cur?.score || cur?.status === "running") return prev;
+        return {
+          ...prev,
+          [key]: {
+            runId: row?.id ?? cur?.runId ?? 0,
+            status: "ready",
+            score,
+            swing: score.swing,
+            open: cur?.open ?? true,
+            pass: 0,
+            progress: 0,
+          },
         };
-      }
-      return next;
-    });
+      });
+    }
     setRunsLoaded(true);
-  }, [isPending, signedIn, user?.id]);
+  }, [isPending, signedIn, user?.id, profilesReady, cloudReady, activeProfileId]);
 
   useEffect(() => {
     function onReset() {

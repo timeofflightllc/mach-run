@@ -10,6 +10,7 @@ import {
 import { planForSignedInUser } from "./cloud-hydrate";
 import { claimWorkspaceForUser, clearLocalMachRunWorkspace } from "./clear-local";
 import { appendMilitaryIncome, appendQuizAccount, consumeHeldQuizPlan, quizPlanHeld } from "./quiz-plan";
+import { ensurePlan } from "./defaults";
 import { loadMachPlan, saveMachPlan } from "./plan-api";
 import { usePlanStore } from "./store";
 import { useProfileStore } from "./profile-store";
@@ -28,6 +29,20 @@ function payloadFromLiveStores() {
   const live = usePlanStore.getState().plan;
   const { activeId } = useProfileStore.getState();
   return payloadToSave(live, activeId);
+}
+
+/** The saved household, read without putting it on screen. */
+function readPersistedPlan(): Plan | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("mach-plan-v4");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { state?: { plan?: Plan } };
+    if (!parsed?.state?.plan) return null;
+    return ensurePlan(parsed.state.plan);
+  } catch {
+    return null;
+  }
 }
 
 export function useCloudPlan() {
@@ -78,12 +93,9 @@ export function useCloudPlan() {
     let cancelled = false;
     setCloudReady(false);
     const switchedAccount = claimWorkspaceForUser(userId);
-    void Promise.all([
-      Promise.resolve(usePlanStore.persist.rehydrate()),
-      Promise.resolve(useProfileStore.persist.rehydrate()),
-    ])
-      .then(() => loadMachPlan())
-      .then((saved) => {
+    const local = readPersistedPlan() ?? usePlanStore.getState().plan;
+    void loadMachPlan()
+      .then(async (saved) => {
         if (cancelled || appliedHold.current) {
           if (!cancelled) {
             setCloudReady(true);
@@ -91,7 +103,6 @@ export function useCloudPlan() {
           }
           return;
         }
-        const local = usePlanStore.getState().plan;
         const held = takeHeld();
         const cloudPlan =
           saved && typeof saved === "object" && "plan" in saved ? saved.plan : saved;
@@ -118,10 +129,24 @@ export function useCloudPlan() {
           useProfileStore.getState().hydrateFromPlan(next);
         }
         setPlan(next);
+        await Promise.all([
+          Promise.resolve(usePlanStore.persist.rehydrate()),
+          Promise.resolve(useProfileStore.persist.rehydrate()),
+        ]);
+        if (cancelled) return;
         setCloudReady(true);
         setStatus("saved");
       })
-      .catch(() => {
+      .catch(async () => {
+        if (cancelled) return;
+        try {
+          await Promise.all([
+            Promise.resolve(usePlanStore.persist.rehydrate()),
+            Promise.resolve(useProfileStore.persist.rehydrate()),
+          ]);
+        } catch {
+          /* the account still opens if this browser copy cannot be read */
+        }
         if (cancelled) return;
         setCloudReady(true);
         setStatus("idle");
@@ -154,5 +179,5 @@ export function useCloudPlan() {
     }
   }
 
-  return { status, saveNow, signedIn: Boolean(userId) };
+  return { status, saveNow, signedIn: Boolean(userId), cloudReady };
 }
